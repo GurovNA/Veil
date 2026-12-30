@@ -2082,9 +2082,23 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
       </div></details>
       <div id=mpStList style="margin-top:6px"></div>
     </div>
-    <div class="row" style="margin:10px 0;gap:8px">
-      <span class=mut>Fix (zapret2): <b id=fixStatus>—</b></span>
-      <button class="tiny sec" id=fixBtn onclick=toggleFix()>—</button>
+    <div style="margin:12px 0;border:1px solid var(--br);border-radius:10px;background:color-mix(in srgb,var(--card2) 30%,transparent);padding:10px 12px">
+      <div class="row" style="margin:0 0 8px;gap:8px;flex-wrap:wrap">
+        <span class=mut>Zapret2 fix: <b id=fixStatus>—</b></span>
+        <button class="tiny sec" id=fixBtn onclick=toggleFix() disabled>—</button>
+      </div>
+      <div class="row" style="margin:0 0 6px;gap:8px;flex-wrap:wrap">
+        <label class=fldlbl for=fixProfile style="margin:0">Профиль Zapret2:</label>
+        <select id=fixProfile onchange=onFixProfileChange() style="min-width:170px;max-width:280px" disabled></select>
+        <button class="tiny" id=fixApplyBtn onclick=applyFixProfile() disabled>Применить</button>
+      </div>
+      <p class=mut id=fixProfileDesc style="font-size:12px;margin:0 0 8px"></p>
+      <div class="row" style="margin:0;gap:8px;flex-wrap:wrap">
+        <span class=mut>Smart Limiter Dec 2026: <b id=fixSmartStatus>—</b></span>
+        <button class="tiny sec" id=fixSmartBtn onclick=toggleFixSmart() disabled>—</button>
+      </div>
+      <p class=mut id=fixSmartDesc style="font-size:12px;margin:6px 0 0"></p>
+      <div id=fixMsg class=msg style="margin-top:6px"></div>
     </div>
     <details id=dcBox open style="margin:12px 0;border:1px solid var(--br);border-radius:10px;background:color-mix(in srgb,var(--card2) 30%,transparent)">
       <summary style="cursor:pointer;font-weight:600;padding:10px 12px;color:var(--acc)">🛰 Дата-центры Telegram — покрытие <b id=dcTotal>—</b></summary>
@@ -3320,6 +3334,7 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
       <div style="display:flex;gap:8px;margin-top:12px;flex-wrap:wrap">
         <button class="sec ok" onclick="saveBotConfig()">💾 Сохранить настройки</button>
         <button class="sec" onclick="testBotConnection()">🔍 Проверить подключение</button>
+        <button class="sec" id=botSwitchBtn onclick="botSwitch()">⏻ Выключить бота</button>
       </div>
       <div class=msg id=botMsg style="margin-top:8px"></div>
     </div>
@@ -3335,6 +3350,7 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
         <p><b>Зачем сравнивать с Telegram.</b> Панель помнит, что она включила, но у самого Telegram настроек не видно. После смены домена или протухшего сертификата вебхум остаётся висеть на старом адресе: команда улетает в никуда, и в журнале панели при этом пусто — бот просто перестаёт отвечать. Здесь это расхождение видно сразу.</p>
         <p><b>Что нужно для вебхума.</b> У панели должен быть настоящий адрес с валидным сертификатом (сертификат выпускается сам, на странице сертификатов). Без этого Telegram вебхум не примет.</p>
         <p><b>Очередь и потеряно.</b> Письма (лимиты, сроки, оплаты) уходят в фоновую очередь, чтобы молчаливый Telegram не вешал панель. Если Telegram недоступен, панель сама повторяет доставку несколько раз; «потеряно» — это то, что не доехало даже после повторов.</p>
+        <p><b>Выключатель.</b> Кнопка «⏻ Выключить бота» глушит его всего: панель перестаёт спрашивать Telegram, не исполняет пришедшие команды и не пишет письма. Токен, чаты админов и запись о вебхуме при этом остаются на месте — включение тем же щелчком, без вторичного вклеивания секрета. Команды, которые кто-то отправил, пока бот выключен, <b>не исполняются задним числом</b>: их ждали тогда, когда бот был жив. Письма за время выключателя не копятся и не уходят после включения — их число видно в карточке.</p>
       </div></details>
       <div style="display:flex;gap:8px;margin-top:10px;flex-wrap:wrap">
         <button class="sec" onclick="loadBotDelivery(1)">🔄 Обновить</button>
@@ -3521,6 +3537,15 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
           <input id=bootPass type=password placeholder="однократно, не сохраняется" maxlength=256 autocomplete=new-password>
           <label class=fldlbl for=bootName>Имя ноды</label>
           <input id=bootName placeholder="Например: Хельсинки-1" maxlength=32>
+          <label class=fldlbl for=bootSub>Поддомен ноды (в зоне панели, необязательно)</label>
+          <input id=bootSub placeholder="например: hel1 или hel1.вашдомен.ru" maxlength=120 autocomplete=off>
+          <div style="margin-top:10px;display:grid;gap:6px">
+            <label style="display:flex;gap:8px;align-items:baseline"><input type=checkbox id=bootNginx onchange=bootDeps()> nginx на ноде — сайт-маска и развилка :443</label>
+            <label style="display:flex;gap:8px;align-items:baseline"><input type=checkbox id=boot443 onchange=bootDeps()> вести ноду через :443 (нужен nginx)</label>
+            <label style="display:flex;gap:8px;align-items:baseline"><input type=checkbox id=bootCert onchange=bootDeps()> выпустить сертификат на поддомен (Let's Encrypt)</label>
+            <label style="display:flex;gap:8px;align-items:baseline"><input type=checkbox id=bootSelfsni onchange=bootDeps()> selfsni — Reality на своё имя, сайт-заглушка</label>
+            <label style="display:flex;gap:8px;align-items:baseline"><input type=checkbox id=bootFront onchange=bootDeps()> пустить через текущий фронт (AWG-туннель + мюкс бэка)</label>
+          </div>
           <div style="margin-top:10px"><button onclick=doBootstrap()>Подключить</button></div>
           <div id=bootSteps style="margin-top:10px"></div>
           <div class=msg id=bootMsg></div>
@@ -4116,6 +4141,21 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
             <input id=fluxUrlMailru class=in style="width:100%;margin-top:4px" disabled placeholder="https://cloud.mail.ru/public/…/…">
           </div>
           <div>
+            <label style="display:flex;align-items:center;gap:8px"><input type=checkbox id=fluxCkTelemost onchange="$('fluxUrlTelemost').disabled=!this.checked; if(this.checked&&$('fluxCkR7')){$('fluxCkR7').checked=false;$('fluxUrlR7').disabled=true;}"> Телемост — гостевая конференция (приоритет 85)</label>
+            <input id=fluxUrlTelemost class=in style="width:100%;margin-top:4px" disabled placeholder="https://telemost.yandex.ru/j/1234567890">
+          </div>
+          <div>
+            <label style="display:flex;align-items:center;gap:8px"><input type=checkbox id=fluxCkBoards onchange="$('fluxUrlBoards').disabled=!this.checked"> Яндекс Доска — гость (приоритет 80)</label>
+            <input id=fluxUrlBoards class=in style="width:100%;margin-top:4px" disabled placeholder="https://boards.yandex.ru/whiteboard/?hash=…">
+          </div>
+          <div>
+            <label style="display:flex;align-items:center;gap:8px"><input type=checkbox id=fluxCkAvito onchange="$('fluxUrlAvito').disabled=!this.checked"> Avito Code — гостевые комнаты (приоритет 75)</label>
+            <div style="display:flex;gap:6px;margin-top:4px">
+              <input id=fluxUrlAvito class=in style="flex:1;min-width:0" disabled placeholder="base64url-список комнат">
+              <button id=fluxAvitoRoomBtn class="tiny sec" onclick=fluxAvitoRoom()>выдать комнаты</button>
+            </div>
+          </div>
+          <div>
             <label style="display:flex;align-items:center;gap:8px"><input type=checkbox id=fluxCkCupsonline onchange="$('fluxUrlCupsonline').disabled=!this.checked"> Cups.online — комната собеседования (приоритет 70)</label>
             <div style="display:flex;gap:6px;margin-top:4px">
               <input id=fluxUrlCupsonline class=in style="flex:1;min-width:0" disabled placeholder="https://interview.cups.online/live-coding/?room=…">
@@ -4614,14 +4654,28 @@ function showAddNode(){
 }
 function hideAddNode(){hideModal();}
 async function delNode(host){
-  if(!confirm('Удалить ноду '+host+'?\n\nДля агент-нод с сервера будет снят veil-agent (порт и токен закроются). Чужую Veil-панель это не затронет.'))return;
+  if(!confirm('Удалить ноду '+host+'?\n\nДля агент-нод с сервера будет снят veil-agent (порт и токен закроются). Если нода вставала с обвязкой (поддомен, nginx, фронт), панель уберёт и её: DNS-имя, строку мюкса, туннель, конфиги nginx на сервере. Чужую Veil-панель это не затронет.'))return;
   try{
-    const d=await api('/api/nodes/delete',{method:'POST',body:JSON.stringify({host,purge:true})});
+    const d=await api('/api/nodes/delete',{method:'POST',body:JSON.stringify({host,purge:true,cleanup:true})});
+    if(d&&d.cleanup_job){ toast('Убираю ноду и её имена…'); pollCleanup(d.cleanup_job,host); return; }
     await renderNodes();
     if(d&&d.purge) toast('Нода удалена · '+d.purge,'ok');
   }catch(e){
     alert((e&&e.message)||'Ошибка удаления');
   }
+}
+function pollCleanup(jid,host){
+  async function tick(){
+    let d;
+    try{ d=await api('/api/nodes/bootstrap/status?id='+jid); }
+    catch(e){ toast('Уборка идёт на сервере, статус потерян: '+((e&&e.message)||''),'err'); renderNodes(); return; }
+    if(d.done){
+      renderNodes();
+      if(d.ok) toast('Нода '+host+' удалена'+(d.warn?(' · '+d.warn):' · уборка полная'),'ok');
+      else toast('Уборка не завершена: '+(d.error||'сбой'),'err');
+    } else setTimeout(tick,2000);
+  }
+  tick();
 }
 async function doAddNode(){
   const name=$('nodeName').value.trim();
@@ -4663,18 +4717,33 @@ async function restartNode(host){
 // ----- SSH автоподключение ноды (бустрап) -----
 let bootTimer=null;
 function openBoot(){ const d=$('bootBox'); if(d)d.open=true; const h=$('bootHost'); if(h)h.focus(); }
+function bootDeps(){
+  const f=$('bootFront').checked;
+  if(f){ $('bootNginx').checked=true; $('boot443').checked=true; $('bootCert').checked=true; $('bootSelfsni').checked=true; }
+  if($('boot443').checked) $('bootNginx').checked=true;
+  $('bootNginx').disabled=f||$('boot443').checked;
+  $('boot443').disabled=f;
+  $('bootCert').disabled=f;
+  $('bootSelfsni').disabled=f;
+}
 async function doBootstrap(){
   const host=$('bootHost').value.trim().replace(/^https?:\/\//,'').replace(/\/.*$/,'');
   const user=$('bootUser').value.trim();
   const pass=$('bootPass').value;
   const name=$('bootName').value.trim();
   const sport=parseInt($('bootPort').value,10)||22;
+  const sub=$('bootSub').value.trim();
+  const opts={nginx:$('bootNginx').checked,p443:$('boot443').checked,cert:$('bootCert').checked,selfsni:$('bootSelfsni').checked,via_front:$('bootFront').checked};
+  const anyOpt=Object.values(opts).some(Boolean);
   if(!host){ setMsg('bootMsg','введи адрес сервера','err'); return; }
   if(!user){ setMsg('bootMsg','введи SSH-логин','err'); return; }
+  if(!sub&&(opts.cert||opts.selfsni||opts.via_front)){ setMsg('bootMsg','для сертификата, selfsni и фронта заполни поддомен','err'); return; }
   $('bootSteps').innerHTML='';
   setMsg('bootMsg','запускаю подключение…','',true);
   try{
-    const d=await api('/api/nodes/bootstrap',{method:'POST',body:JSON.stringify({host,user,password:pass,name,ssh_port:sport})});
+    const body={host,user,password:pass,name,ssh_port:sport};
+    if(anyOpt||sub){ body.subdomain=sub; body.opts=opts; }
+    const d=await api('/api/nodes/bootstrap',{method:'POST',body:JSON.stringify(body)});
     $('bootPass').value='';
     pollBoot(d.id);
   }catch(e){ setMsg('bootMsg',(e&&e.message)||'ошибка','err',true); }
@@ -4689,7 +4758,7 @@ function pollBoot(jid){
     if(d.done){
       bootTimer=null;
       if(d.ok){
-        setMsg('bootMsg','нода подключена ✓','ok',true);
+        setMsg('bootMsg','нода подключена ✓'+(d.warn?(' · не всё вышло: '+d.warn):''),'ok',true);
         $('bootHost').value=''; $('bootPass').value='';
         renderNodes();
       } else setMsg('bootMsg', d.error||'сбой подключения','err',true);
@@ -4698,7 +4767,7 @@ function pollBoot(jid){
   tick();
 }
 function renderBoot(d){
-  const ic={done:'✅',failed:'❌',running:'⏳'};
+  const ic={done:'✅',failed:'❌',running:'⏳',skipped:'⏭️'};
   $('bootSteps').innerHTML=(d.steps||[]).map(s=>
     '<div style="display:flex;gap:8px;align-items:baseline;padding:2px 0">'+(ic[s.state]||'▫️')+
     '<span style="'+(s.state==='pending'?'opacity:.5':'')+'">'+esc(s.name)+'</span>'+
@@ -6928,6 +6997,10 @@ async function renderNodes(){
       (n.remote_version ? (' · '+((n.type||'agent')==='veil'?'Veil ':'агент ')+escapeHtml(n.remote_version)) : '') +
       (typeof n.node_clients==='number' ? (' · клиентов на ноде: '+n.node_clients) : '') +
       (n.node_caps&&n.node_caps.length ? (' · '+tr('возможности')+': '+n.node_caps.join(', ')) : '') + '</div>' +
+      ((n.subdomain||n.via_front||n.opt_nginx) ? ('<div class=mut style="font-size:11px">' +
+        (n.subdomain?('· '+escapeHtml(n.subdomain)):'') +
+        (n.opt_443?' · :443':'') + (n.via_front?' · через фронт':'') +
+        (n.opt_selfsni?' · selfsni':'') + (n.opt_cert?' · серт':'') + '</div>') : '') +
       '<div class=mut style="font-size:11px;opacity:.75">отпечаток: '+escapeHtml((n.pin||'не закреплён').slice(0,16))+(n.err?(' · '+escapeHtml(String(n.err).slice(0,60))):'')+'</div>' +
       '</div>' +
       '<div style="display:flex;align-items:center;gap:8px">' +
@@ -8013,6 +8086,10 @@ async function loadBotConfig(){
     // Панель больше не отдаёт токен наружу: приходит признак «задан» и отпечаток.
     // Пустое поле формы теперь означает «не менять», а не «токена нет».
     botTokenSet=!!d.token_set;
+    // Кнопка стоит в верхней карточке и обязана быть правой сразу, не дожидаясь
+    // карточки доставки: та может и не успеть (или отказать), а слово «Выключить»
+    // на включённом боте хуже, чем отсутствие кнопки.
+    _botIsOff=!!d.disabled; _botSwitchLabel();
     if(d.chat_ids) $('botChatIds').value=d.chat_ids.join(', ');
     if(botTokenSet) setMsg('botMsg','Токен сохранён (отпечаток '+(d.token_fp||'?')+') — пустое поле означает «не менять»','');
   }catch(e){}
@@ -8023,10 +8100,13 @@ async function saveBotConfig(){
   if(!token && !botTokenSet){ setMsg('botMsg','Введите Bot Token','err'); return; }
   setMsg('botMsg','Сохраняю...','');
   try{
-    await api('/api/bot/config',{method:'POST',body:JSON.stringify({token,chat_ids})});
+    const r=await api('/api/bot/config',{method:'POST',body:JSON.stringify({token,chat_ids})});
     botTokenSet=true;
     $('botToken').value='';
-    setMsg('botMsg','Настройки бота сохранены','ok');
+    // Новый токен — другой бот, и панель сама снимает с него выключатель (она
+    // сказала это в ответе). Морда обязана показать ту же правду на кнопке.
+    if(r && r.unmuted){ _botIsOff=false; _botSwitchLabel(); }
+    setMsg('botMsg','Настройки бота сохранены'+((r&&r.unmuted)?' — это новый токен, выключатель снят сам: глушили другого бота': ''), (r&&r.unmuted)?'':'ok');
     toast('Настройки бота сохранены','ok');
   }catch(e){ setMsg('botMsg',e.message,'err'); }
 }
@@ -8044,6 +8124,11 @@ async function testBotConnection(){
 // Карточка доставки. Значения приходят с сервера — каждое через esc(): адрес
 // вебхума и текст ошибки Telegram это внешний ввод, а не наша разметка.
 function _dlRow(k,v){ return '<div style="display:flex;gap:8px;font-size:13px;margin-top:3px"><span class=mut style="min-width:190px">'+k+'</span><span style="word-break:break-all">'+v+'</span></div>'; }
+let _botIsOff=false;
+function _botSwitchLabel(){
+  const b=$('botSwitchBtn'); if(!b) return;
+  b.textContent=_botIsOff?'⏻ Включить бота':'⏻ Выключить бота';
+}
 async function loadBotDelivery(force){
   const box=$('botDelBody'), chips=$('botDelChips');
   if(!box) return;
@@ -8051,6 +8136,7 @@ async function loadBotDelivery(force){
   let d;
   try{ d=await api('/api/bot/delivery'+(force?'?fresh=1':'')); }
   catch(e){ box.innerHTML='<span style="color:var(--err)">Не удалось прочитать доставку: '+esc(e.message)+'</span>'; return; }
+  _botIsOff=!!d.disabled; _botSwitchLabel();
   if(!d.configured){
     chips.innerHTML='<span class="uc-chip bad">бот не настроен</span>';
     box.innerHTML=_dlRow('Токен','не задан — панель никуда не пишет');
@@ -8058,18 +8144,22 @@ async function loadBotDelivery(force){
   }
   const r=d.remote||null, w=d.warnings||[];
   chips.innerHTML=[
-    d.mode==='webhook'?'<span class="uc-chip ok">🔗 вебхум</span>':'<span class="uc-chip proto">📡 опрос</span>',
-    d.paused?'<span class="uc-chip bad">пауза обслуживания</span>':(d.blind?'<span class="uc-chip bad">опрос глохнет</span>':'<span class="uc-chip ok">работает</span>'),
+    d.disabled?'<span class="uc-chip bad">⏻ бот выключен</span>':(d.mode==='webhook'?'<span class="uc-chip ok">🔗 вебхум</span>':'<span class="uc-chip proto">📡 опрос</span>'),
+    d.disabled?'<span class="uc-chip">молчит по слову хозяина</span>':(d.paused?'<span class="uc-chip bad">пауза обслуживания</span>':(d.blind?'<span class="uc-chip bad">опрос глохнет</span>':'<span class="uc-chip ok">работает</span>')),
     w.length?'<span class="uc-chip warn">⚠ проблем: '+w.length+'</span>':'<span class="uc-chip ok">расхождений нет</span>'
   ].join(' ');
   const rows=[];
   rows.push(_dlRow('Бот','отпечаток токена '+esc(d.bot||'—')+', чатов админа: '+esc((d.chat_ids||[]).length)));
+  rows.push(_dlRow('Выключатель', d.disabled
+      ? ('<span style="color:var(--err)">ВЫКЛЮЧЕН</span>'+(d.disabled_label?' (того бота, что был '+esc(d.disabled_label)+')':'')+' · писем не отправлено: '+esc(d.off_letters||0)+' · токен, чаты и вебхум сохранены')
+      : 'включён'));
   rows.push(_dlRow('Режим у панели', d.mode==='webhook'?esc(d.webhook_url||''):'опрос getUpdates'));
-  rows.push(_dlRow('Режим у Telegram', r?((r.url?esc(r.url):'вебхума нет')+' · ждёт обновлений: '+esc(r.pending_update_count)):'<span style="color:var(--warn)">не ответил'+(d.remote_error?' ('+esc(d.remote_error)+')':'')+'</span>'));
+  rows.push(_dlRow('Режим у Telegram', d.disabled?'<span class=mut>не спрашиваем: бот выключен</span>':(r?((r.url?esc(r.url):'вебхума нет')+' · ждёт обновлений: '+esc(r.pending_update_count)):'<span style="color:var(--warn)">не ответил'+(d.remote_error?' ('+esc(d.remote_error)+')':'')+'</span>')));
   if(d.webhook_default) rows.push(_dlRow('Адрес по умолчанию', esc(d.webhook_default)));
   rows.push(_dlRow('Секрет вебхума', d.secret_len?('задан ('+esc(d.secret_len)+' симв.)'):'<span style="color:var(--warn)">не задан — вебхум принимает только включение</span>'));
   if(r&&r.last_error_message) rows.push(_dlRow('Последняя ошибка Telegram', esc(r.last_error_message)));
-  rows.push(_dlRow('Письма', 'в очереди '+esc(d.queued)+'/'+esc(d.queue_max)+', повторов ждёт '+esc(d.retry_pending)+', потеряно '+esc(d.dropped)+' (попыток на письмо: '+esc(d.retry_max)+')'));
+  const _pl=(x,one,few,many)=>{const a=x%100,b=x%10;return a>10&&a<20?many:(b===1?one:(b>1&&b<5?few:many));};
+  rows.push(_dlRow('Письма', 'в очереди '+esc(d.queued)+'/'+esc(d.queue_max)+', повторов ждёт '+esc(d.retry_pending)+', потеряно '+esc(d.dropped)+' (попыток на письмо: '+esc(d.retry_max)+')'+(d.off_letters?(', выключен и не отправлено: '+esc(d.off_letters)+' '+_pl(d.off_letters,'письмо','письма','писем')):'')));
   if(d.tz) rows.push(_dlRow('Часы', esc(d.tz)));
   box.innerHTML=rows.join('')+(w.length?('<div style="margin-top:8px">'+w.map(x=>'<div style="color:var(--warn);font-size:13px;margin-top:2px">⚠ '+esc(x)+'</div>').join('')+'</div>'):'');
 }
@@ -8090,6 +8180,24 @@ async function botDelWebhook(){
     setMsg('botMsg','✅ Вебхум снят, работаем опросом','ok');
     loadBotDelivery(1);
   }catch(e){ setMsg('botMsg','Не снялся: '+e.message,'err'); loadBotDelivery(1); }
+}
+// Выключатель бота. Он всегда щёлкает в обратную сторону, поэтому спрашивать
+// у сервера «ты включён?» перед вызовом не нужно — состояние уже лежит в
+// _botIsOff, туда его кладёт карточка доставки.
+async function botSwitch(){
+  const on=_botIsOff;
+  if(on){
+    if(!confirm('Включить бота? Панель снова начнёт спрашивать Telegram, исполнять команды и писать письма. Токен, чаты и вебхум на месте — вклеивать ничего не надо.\n\nКоманды, которые кто-то прислал, пока бот был выключен, исполнены задним числом НЕ будут.')) return;
+  }else{
+    if(!confirm('Выключить бота? Он перестанет принимать команды, слушать Telegram и писать письма (лимиты, сроки, оплаты).\n\nТокен, чаты админа и запись о вебхуме сохранятся — включается этим же щелчком. Ничего удалять не нужно, и подписчики не потеряются.')) return;
+  }
+  setMsg('botMsg',on?'Включаю…':'Выключаю…','');
+  try{
+    const r=await api('/api/bot/switch',{method:'POST',body:JSON.stringify({on:on})});
+    _botIsOff=!!r.disabled; _botSwitchLabel();
+    setMsg('botMsg',_botIsOff?'⏻ Бот выключен: ни команд, ни писем. Секреты сохранены':'✅ Бот включён, доставка возобновилась','ok');
+    loadBotDelivery(1);
+  }catch(e){ setMsg('botMsg','Выключатель не сработал: '+e.message,'err'); loadBotDelivery(1); }
 }
 
 async function toast(text, cls){
@@ -12383,43 +12491,186 @@ async function applyFront(){
 }
 
 let fixActive = false;
+let fixBackend = '';
+let fixInstalled = false;
+let fixProfiles = [];
+let fixProfileDirty = false;
+let fixSmartActive = false;
+let fixSmartAvail = false;
+
+function fixMsgSet(text, cls){
+  const el = document.getElementById('fixMsg');
+  if(!el) return;
+  el.textContent = text || '';
+  el.className = 'msg' + (cls ? ' ' + cls : '');
+}
+
+function fixSyncProfileDesc(){
+  const sel = document.getElementById('fixProfile');
+  const desc = document.getElementById('fixProfileDesc');
+  if(!sel || !desc) return;
+  const p = fixProfiles.find(function(x){ return x.id === sel.value; });
+  desc.textContent = p ? (p.desc || '') : '';
+}
+
+function onFixProfileChange(){
+  fixProfileDirty = true;
+  fixSyncProfileDesc();
+  fixMsgSet('', '');
+}
 
 async function loadFix(){
   try{
     const d = await api('/api/fix/status');
     fixActive = !!d.active;
+    fixBackend = d.backend || 'legacy';
+    fixInstalled = !!d.installed;
+    fixProfiles = Array.isArray(d.profiles) ? d.profiles : [];
+    const smart = d.smart || {};
+    fixSmartActive = !!smart.active;
+    fixSmartAvail = !!smart.available;
+
     const el = document.getElementById('fixStatus');
     const btn = document.getElementById('fixBtn');
-    if (!d.installed){
-      el.textContent = 'не установлен';
-      el.style.color = 'var(--mut)';
-      btn.textContent = 'Fix не собран';
-      btn.disabled = true;
-      return;
+    const sel = document.getElementById('fixProfile');
+    const applyBtn = document.getElementById('fixApplyBtn');
+    const desc = document.getElementById('fixProfileDesc');
+    const smartEl = document.getElementById('fixSmartStatus');
+    const smartBtn = document.getElementById('fixSmartBtn');
+    const smartDescEl = document.getElementById('fixSmartDesc');
+
+    if(fixBackend === 'mtproxyl'){
+      el.textContent = !fixInstalled ? 'не установлен'
+        : ((d.active ? 'активен' : 'не активен') + (d.profile ? ' · ' + (d.profile_label || d.profile) : ''));
+      el.style.color = !fixInstalled ? 'var(--mut)' : (d.active ? 'var(--ok)' : 'var(--err)');
+      btn.textContent = !fixInstalled ? 'Fix не установлен' : (d.active ? 'Остановить fix' : 'Включить fix');
+      btn.disabled = !fixInstalled;
+
+      const key = fixProfiles.map(function(p){ return p.id; }).join(',');
+      if(sel.dataset.key !== key){
+        sel.innerHTML = fixProfiles.map(function(p){
+          return '<option value="' + esc(p.id) + '">' + esc(p.label || p.id) + '</option>';
+        }).join('');
+        sel.dataset.key = key;
+        fixProfileDirty = false;
+      }
+      if(!fixProfiles.length){
+        sel.innerHTML = '<option value="">—</option>';
+        sel.value = '';
+      }else if(!fixProfileDirty && d.profile){
+        sel.value = d.profile;
+        if(sel.value !== d.profile) sel.selectedIndex = 0;
+      }
+      sel.disabled = !fixInstalled || !fixProfiles.length;
+      applyBtn.disabled = !fixInstalled || !fixProfiles.length;
+      if(sel.disabled) desc.textContent = d.profile_desc || '';
+      else fixSyncProfileDesc();
+
+      if(smartEl){
+        smartEl.textContent = smart.active ? 'активен' : 'не активен';
+        smartEl.style.color = smart.active ? 'var(--ok)' : 'var(--mut)';
+      }
+      if(smartBtn){
+        smartBtn.textContent = smart.active ? 'Выключить Smart' : 'Включить Smart';
+        smartBtn.disabled = !fixSmartAvail;
+      }
+      if(smartDescEl) smartDescEl.textContent = smart.desc || '';
+    }else{
+      el.textContent = !fixInstalled ? 'не установлен' : (d.active ? 'активен' : 'не активен');
+      el.style.color = !fixInstalled ? 'var(--mut)' : (d.active ? 'var(--ok)' : 'var(--err)');
+      btn.textContent = !fixInstalled ? 'Fix не собран' : (d.active ? 'Отключить fix' : 'Включить fix');
+      btn.disabled = !fixInstalled;
+      sel.innerHTML = '<option value="">—</option>';
+      sel.value = '';
+      sel.dataset.key = '';
+      sel.disabled = true;
+      applyBtn.disabled = true;
+      desc.textContent = fixInstalled ? (d.profile_desc || '') : '';
+      if(smartEl){ smartEl.textContent = 'недоступен'; smartEl.style.color = 'var(--mut)'; }
+      if(smartBtn){ smartBtn.textContent = 'Smart недоступен'; smartBtn.disabled = true; }
+      if(smartDescEl) smartDescEl.textContent = '';
     }
-    el.textContent = d.active ? 'активен' : 'не активен';
-    el.style.color = d.active ? 'var(--ok)' : 'var(--err)';
-    btn.textContent = d.active ? 'Отключить fix' : 'Включить fix';
-    btn.disabled = false;
   }catch(e){ /* ignore */ }
 }
 
 async function toggleFix(){
   const btn = document.getElementById('fixBtn');
-  btn.disabled = true;
+  if(!btn || btn.disabled) return;
+  if(!fixActive && fixSmartActive &&
+     !confirm('Smart Limiter December 2026 использует тот же порт 7443 и будет остановлен. Включить Zapret2 fix?')) return;
+  const wasActive = fixActive;
   const old = btn.textContent;
-  btn.textContent = fixActive ? 'Отключаю...' : 'Включаю...';
+  btn.disabled = true;
+  btn.textContent = wasActive ? 'Останавливаю...' : 'Включаю...';
   try{
-    const url = fixActive ? '/api/fix/disable' : '/api/fix/enable';
+    const url = wasActive ? '/api/fix/disable' : '/api/fix/enable';
     await api(url, {method:'POST'});
     await loadFix();
-    document.getElementById('tgMsg').textContent = fixActive ? 'Fix включён' : 'Fix отключён';
-    document.getElementById('tgMsg').className = 'msg ok';
+    const txt = wasActive ? 'Zapret2 fix остановлен' : 'Zapret2 fix включён';
+    fixMsgSet(txt, 'ok');
+    const tg = document.getElementById('tgMsg');
+    if(tg){ tg.textContent = txt; tg.className = 'msg ok'; }
   }catch(e){
-    document.getElementById('tgMsg').textContent = e.message;
-    document.getElementById('tgMsg').className = 'msg err';
-    btn.textContent = old;
-    btn.disabled = false;
+    fixMsgSet(e.message, 'err');
+    const tg = document.getElementById('tgMsg');
+    if(tg){ tg.textContent = e.message; tg.className = 'msg err'; }
+    await loadFix();
+    if(document.getElementById('fixBtn') === btn && btn.textContent.indexOf('...') >= 0){
+      btn.textContent = old;
+      btn.disabled = false;
+    }
+  }
+}
+
+async function applyFixProfile(){
+  const sel = document.getElementById('fixProfile');
+  const btn = document.getElementById('fixApplyBtn');
+  if(!sel || !btn || btn.disabled || !sel.value) return;
+  const profile = sel.value;
+  const cur = fixProfiles.find(function(p){ return p.id === profile; });
+  const label = cur ? (cur.label || profile) : profile;
+  const old = btn.textContent;
+  btn.disabled = true;
+  btn.textContent = 'Применяю...';
+  fixMsgSet(fixActive ? 'Переключаю профиль и перезапускаю Zapret2…' : 'Сохраняю профиль…', '');
+  try{
+    const d = await api('/api/fix/profile', {method:'POST', body: JSON.stringify({profile: profile})});
+    fixProfileDirty = false;
+    await loadFix();
+    fixMsgSet((d.active ? 'Профиль применён: ' : 'Профиль сохранён: ') + (d.profile_label || label), 'ok');
+  }catch(e){
+    fixMsgSet(e.message, 'err');
+    fixProfileDirty = false;
+    await loadFix();
+  }finally{
+    if(document.getElementById('fixApplyBtn') === btn){
+      btn.textContent = old;
+      btn.disabled = !(fixInstalled && fixProfiles.length);
+    }
+  }
+}
+
+async function toggleFixSmart(){
+  const btn = document.getElementById('fixSmartBtn');
+  if(!btn || btn.disabled) return;
+  if(!fixSmartActive && fixActive &&
+     !confirm('Zapret2 fix использует тот же порт 7443 и будет остановлен. Включить Smart Limiter December 2026?')) return;
+  const wasActive = fixSmartActive;
+  const old = btn.textContent;
+  btn.disabled = true;
+  btn.textContent = wasActive ? 'Выключаю...' : 'Включаю...';
+  fixMsgSet(wasActive ? 'Останавливаю Smart Limiter…' : 'Включаю Smart Limiter…', '');
+  try{
+    await api('/api/fix/smart', {method:'POST', body: JSON.stringify({on: !wasActive})});
+    await loadFix();
+    fixMsgSet(wasActive ? 'Smart Limiter выключен' : 'Smart Limiter December 2026 включён', 'ok');
+  }catch(e){
+    fixMsgSet(e.message, 'err');
+    await loadFix();
+    if(document.getElementById('fixSmartBtn') === btn && btn.textContent.indexOf('...') >= 0){
+      btn.textContent = old;
+      btn.disabled = !fixSmartAvail;
+    }
   }
 }
 
@@ -13021,6 +13272,9 @@ function veilFluxTaps(){
 document.addEventListener('click',function(e){if(e.target&&e.target.id==='headerLogo')veilFluxTaps()});
 const FLUX_CAR_ROWS=[['vyandex','fluxCkVyandex','fluxUrlVyandex'],
                      ['mailru','fluxCkMailru','fluxUrlMailru'],
+                     ['telemost','fluxCkTelemost','fluxUrlTelemost'],
+                     ['boards','fluxCkBoards','fluxUrlBoards'],
+                     ['avito','fluxCkAvito','fluxUrlAvito'],
                      ['cupsonline','fluxCkCupsonline','fluxUrlCupsonline'],
                      ['r7','fluxCkR7','fluxUrlR7']];
 let _fluxCarDirty=false;
@@ -13291,9 +13545,9 @@ async function fluxRoom(){
       if(inp){inp.disabled=false;inp.value=u;}
       _fluxCarDirty=true;
       fluxLogAdd('выдать комнату'+(sec?' · '+sec+' с':''),true,'адрес вписан, носитель отмечен');
-      setMsg('fluxMsg','комната выдана и уже вписана в строку Cups.online — '
-        +'нажми «▶ Применить и запустить», затем «🔗 Ссылка и QR». '
+      setMsg('fluxMsg','комната выдана — применяю Cups.online и обновляю ссылку. '
         +'Аккаунт и телефон для этого носителя не нужны.','ok',true);
+      try{await fluxApply();await fluxLink();}catch(e){setMsg('fluxMsg','комната вписана, но применить не вышло: '+(e&&e.message||e),'err');}
     }else{
       fluxLogAdd('выдать комнату',false,'сервис вернул пустой адрес');
       setMsg('fluxMsg','комната не выдана — сервис вернул пустой адрес','err');
@@ -13302,6 +13556,29 @@ async function fluxRoom(){
     fluxLogAdd('выдать комнату',false,String((e&&e.message)||e));
     setMsg('fluxMsg','комната не выдана: '+e.message,'err');
   }
+  if(b)b.disabled=false;
+}
+async function fluxAvitoRoom(){
+  const b=$('fluxAvitoRoomBtn');if(b)b.disabled=true;
+  fluxLogAdd('выдать Avito-комнаты · идёт',true,'');
+  const t0=Date.now();
+  try{
+    const d=await api('/api/flux/room_avito',{method:'POST',body:'{}'});
+    const sec=Math.round((Date.now()-t0)/1000);
+    const u=String((d&&d.url)||'');
+    if(u){
+      const ck=$('fluxCkAvito'),inp=$('fluxUrlAvito');
+      if(ck)ck.checked=true;
+      if(inp){inp.disabled=false;inp.value=u;}
+      _fluxCarDirty=true;
+      fluxLogAdd('выдать Avito-комнаты'+(sec?' · '+sec+' с':''),true,'список из '+Number(d.count||0)+' комнат вписан');
+      setMsg('fluxMsg','комнаты Avito выданы — применяю носитель и обновляю ссылку. Аккаунт и телефон не нужны.','ok',true);
+      try{await fluxApply();await fluxLink();}catch(e){setMsg('fluxMsg','комнаты вписаны, но применить не вышло: '+(e&&e.message||e),'err');}
+    }else{
+      fluxLogAdd('выдать Avito-комнаты',false,'сервис вернул пустой адрес');
+      setMsg('fluxMsg','комнаты не выданы — пустой ответ','err');
+    }
+  }catch(e){fluxLogAdd('выдать Avito-комнаты',false,String((e&&e.message)||e));setMsg('fluxMsg','комнаты не выданы: '+e.message,'err');}
   if(b)b.disabled=false;
 }
 setInterval(function(){

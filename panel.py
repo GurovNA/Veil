@@ -30,7 +30,51 @@ TOKEN_FILE = f"{BASE}/github.token"
 TELEMT_API = "http://127.0.0.1:9091"
 TELEMT_CONF = "/etc/telemt/telemt.toml"
 REPO = "GurovNA/Veil"
-VERSION = "2.17.202"
+VERSION = "2.17.205"
+# 2.17.205 (слово хозяина «Надо еще добавить выбор конфигураций для zapret2 как у него»).
+#        Панельный блок Fix переведён на MTProxyL 1.9.9+: выбор профилей Zapret2
+#        v3.1/v6/v5/v4/v3/v2/v1, запуск/остановка и Smart Limiter December 2026
+#        (взаимное исключение по порту 7443 с откатом при сбое). При отсутствии
+#        MTProxyL 1.9.9+ остаётся старый путь через veil-zapret2.
+# 2.17.204 (#199 — слово хозяина «во вкладке телеграмм бот у нас есть возможность
+#        его включить, но нет возможности выключить» и «заодно на старой дев
+#        коробке выключи его»). У бота появился настоящий выключатель: ручка
+#        POST /api/bot/switch (прежнее право `bot`) кладёт в config.json флаг
+#        bot_disabled и отпечаток заглушенного бота, не удаляя ни токена, ни
+#        чатов, ни записи о вебхуме. Глушится ВСЁ, что дышит Telegram и обратно:
+#        _bot_send_message (корень для сотни вызовов), _bot_send_now (письма,
+#        успевшие встать в очередь до щелчка), _bot_answer_now и
+#        _tg_send_document (ходят мимо общей очереди — иначе «молчит» значило бы
+#        «молчит, кроме кнопок и файлов»), нить опроса (getUpdates не звонит
+#        вовсе), публичная дверь /api/bot/webhook (200 + отказ словом, чтобы
+#        Telegram не переотправлял команду сотню раз) и ручки, обещающие
+#        доставку (test, set_webhook); delete_webhook названно не гейтится — он
+#        доставку убирает, а не обещает. НРАВ: команды, пришедшие при
+#        выключенном боте, не исполняются задним числом — первая пачка после
+#        включения идёт в счётчик bot_backlog_dropped, а не в работу; письма за
+#        выключателем не копятся, а считаются и называются в карточке числом;
+#        карточка доставки при выключателе САМА не стучится в Telegram и честно
+#        говорит «адрес вебхума НЕ спрошен». Свежий токен снимает выключатель
+#        сам (unmuted): глушили другого бота. наружу из GET /api/bot/config —
+#        только флаг, слова токена там по-прежнему нет. Прибор
+#        cc199_bot_switch_test.py — 60 ног, список дорог в Telegram замкнут
+#        regex-ом: новая дорога без заглушки получит красное.
+# 2.17.203 (#197 — слово хозяина «я хочу доработать вкладку ноды. надо что бы
+#        при установке он спрашивал, ставитт ли nginx, вести ноду через 443,
+#        выпустить поддомены для ноды, поличить сертификат, сайт для селфсни
+#        для ноды, пустить через текущий фронт» и «что бы после удаления ноды,
+#        он удалял имена и наводил порядок после себя»). Бутстрап ноды задаёт
+#        вопросы чекбоксами: nginx на ноде, вход через :443, поддомен (поле
+#        имени, суд «в нашей зоне + свободно»), сертификат LE через DNS-01
+#        (_front_cert_issue, конфиг панели не трогается), сайт-маска selfsni
+#        (Reality на своё имя, dest на петлевой decoy), через текущий фронт —
+#        AWG-туннель бэк↔нода (veilnode0, пул 10.31.0.0/24, ключи в
+#        node_tunnel.json 0600) и строка SNI в мюксе бэка; вход клиента режет
+#        существующий DNAT фронта, фронт не трогается. Без чекбоксов шаги и
+#        тело прежние байт-в-байт. Отказ опции не роняет ноду: задача ok со
+#        словом warn. Удаление ноды убирает за собой: DNS-запись имени, строку
+#        мюкса, peer и conf туннеля бэка, nginx/decoy/серты/AWG на ноде.
+#        Прибор cc203_node_front_test.py, свод cc115 44/0, cc152 12/0.
 # 2.17.202 (#196 — слово хозяина «делай #16»: совместимость Ubuntu 24/26
 #        во всех связках панели с другими VPS). Сторож codename у AWG-PPA:
 #        пробный apt-get update после add-apt-repository, при отказе битый
@@ -17958,6 +18002,29 @@ def _onboard_notify():
     except Exception as e:
         print("onboard bot: " + str(e), flush=True)
 
+# Выключатель бота словом хозяина. Флага в конфиге нет — значит бот включён, и
+# прежний конфиг ничего не выдумывает. Выключенный бот НЕ трогает Telegram
+# совсем: не звонит getUpdates, не отвечает на команды по webhook, не отправляет
+# письма. Токен, чаты и запись о вебхуме остаются на месте — включение одним
+# щелчком, без вторичного вклеивания секретов в форму.
+_BOT_OFF_NOTE = "бот выключен"
+_bot_off_letters = 0      # сколько писем не отправлено за выключателем
+_bot_off_lk = threading.Lock()
+
+def _bot_disabled():
+    """Сторож выключателя. Отдельная функция, а не `CFG_CACHE.get(...)` на месте:
+    о нём должны помнить у корня всех дорог в Telegram, а не в сотне вызовов."""
+    return bool(CFG_CACHE.get("bot_disabled"))
+
+def _bot_off_count(delta=0):
+    """Счётчик писем, которые панель не отправила, пока бот выключен. Молча
+    глушить чужие уведомления хуже, чем задержать: число показывает карточка."""
+    global _bot_off_letters
+    with _bot_off_lk:
+        if delta:
+            _bot_off_letters += delta
+        return _bot_off_letters
+
 def _bot_fp(tok):
     """Отпечаток токена, а не сам токен: задание лежит в очереди, а очередь может
     попасть в дамп или traceback — живую секретную строку туда класть не зачем."""
@@ -17966,6 +18033,11 @@ def _bot_fp(tok):
 def _bot_send_message(chat_id, text, parse_mode=None, reply_markup=None):
     token = CFG_CACHE.get("bot_token", "")
     if not token:
+        return
+    if _bot_disabled():
+        # заглушка у корня: ни одно из сотни мест, где кто-то что-то отправляет,
+        # о выключателе не знает и не должно знать
+        _bot_off_count(1)
         return
     fp = _bot_fp(token)
     job = (_bot_send_now, (fp, chat_id, text, parse_mode, reply_markup))
@@ -17980,8 +18052,13 @@ def _bot_send_message(chat_id, text, parse_mode=None, reply_markup=None):
 def _bot_send_now(want_fp, chat_id, text, parse_mode=None, reply_markup=None, attempt=1):
     token = CFG_CACHE.get("bot_token", "")
     if not token or _bot_fp(token) != want_fp:
-        # письмо копилось в очереди, а за это время бота заменили или выключили:
+        # письмо копилось в очереди, а за это время бота заменили:
         # отдать старое письмо новому боту — значит написать не туда
+        return
+    if _bot_disabled():
+        # письмо успело встать в очередь ДО щелчка, а рабочий поток дошёл до
+        # него уже после: наружу оно не пойдёт, но останется в числе из карточки
+        _bot_off_count(1)
         return
     if len(text) > 4000:
         text = text[:4000] + "\n… (обрезано)"
@@ -18035,6 +18112,11 @@ def _bot_answer_now(want_fp, callback_query_id, text=None, show_alert=False):
     token = CFG_CACHE.get("bot_token", "")
     if not token or _bot_fp(token) != want_fp:
         return   # бота за это время сменили — старому нажатию отвечать нечему
+    if _bot_disabled():
+        # очередь писем могла дожить до щелчка: отвечать на нажатие, которого
+        # бот уже не видит, значит спорить с выключателем
+        _bot_off_count(1)
+        return
     try:
         url = f"https://api.telegram.org/bot{token}/answerCallbackQuery"
         data = {"callback_query_id": callback_query_id}
@@ -19884,7 +19966,9 @@ def _node_restart(n):
     return err
 
 def _nodes_public():
-    return [{k: v for k, v in n.items() if k != "token"} for n in get_nodes()]
+    # tun_priv — приватный ключ туннеля ноды (#197): наружу не отдаётся, как токен
+    return [{k: v for k, v in n.items() if k not in ("token", "tun_priv")}
+            for n in get_nodes()]
 
 def _node_poll_one(n):
     """Один опрос ноды (veil или agent): online/pin/кэш статуса. Меняет n на месте."""
@@ -20050,11 +20134,12 @@ def _boot_askpass_run(password, argv, timeout=60):
         except Exception:
             pass
 
-def _boot_new_job(params):
+def _boot_new_job(params, steps=None):
     jid = uuidlib.uuid4().hex[:12]
-    steps = ["Подключение по SSH", "Права root", "Xray", "Файлы агента",
-             "Конфиг и порты", "Служба veil-agent", "Файрвол",
-             "Токен ноды", "Регистрация"]
+    if steps is None:
+        steps = ["Подключение по SSH", "Права root", "Xray", "Файлы агента",
+                 "Конфиг и порты", "Служба veil-agent", "Файрвол",
+                 "Токен ноды", "Регистрация"]
     job = {"id": jid,
            "steps": [{"name": s, "state": "pending", "detail": ""} for s in steps],
            "done": False, "ok": False, "error": None,
@@ -20084,8 +20169,76 @@ def _boot_step(jid, idx, state, detail=""):
             if detail:
                 job["steps"][idx]["detail"] = str(detail)[:300]
 
+def _node_boot_opts_check(b, host):
+    """Разбор и суд опций укладки ноды (#197). (opts, sub, steps, error): error —
+    слово отказа для ручки; steps None — прежний путь без опций. Вынесено из
+    ручки, чтобы прибор судил слова отказов без живого HTTP."""
+    opts_in = b.get("opts") or {}
+    if not isinstance(opts_in, dict):
+        return None, "", None, "opts должен быть объектом"
+    opts = {k: bool(opts_in.get(k))
+            for k in ("nginx", "p443", "cert", "selfsni", "via_front")}
+    sub = str(b.get("subdomain") or "").strip().lower().rstrip(".")
+    steps = None
+    if sub or any(opts.values()):
+        if opts["p443"] and not opts["nginx"]:
+            return None, "", None, "вход :443 держит nginx на ноде — отметь и его"
+        if opts["cert"] and not sub:
+            return None, "", None, "сертификат выпускается на имя — заполни поддомен"
+        if opts["selfsni"] and not sub:
+            return None, "", None, "selfsni смотрит на своё имя — заполни поддомен"
+        if opts["via_front"]:
+            need = [w for k, w in (("nginx", "nginx"), ("cert", "сертификат"),
+                                   ("selfsni", "selfsni")) if not opts[k]]
+            if not sub:
+                need.append("поддомен")
+            if need:
+                return None, "", None, "«через фронт» требует: " + ", ".join(need)
+            if not _hop_on():
+                return None, "", None, "«через фронт» требует включённый прыжок (вкладка Хостеры)"
+            fip = _hop_addr4()
+            tcp, _udp = _hop_dns_front_covers(fip)
+            if 443 not in tcp:
+                return None, "", None, "фронт не пробрасывает :443/tcp на бэк — добавь порт в запись прыжка"
+            if not (_load(_MUX_STATE, {}) or {}).get("applied"):
+                return None, "", None, "мюкс бэка не применён — сперва включи SNI-развилку"
+        if sub:
+            try:
+                _zid, zone = _cf_zone()
+            except Exception as e:
+                return None, "", None, "поддомен требует зону Cloudflare: " + str(e)[:150]
+            if not sub.endswith("." + zone):
+                return None, "", None, "поддомен должен быть в зоне %s" % zone
+            label = sub[:-(len(zone) + 1)]
+            if not re.fullmatch(r"[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?", label):
+                return None, "", None, "имя поддомена: латиница/цифры/дефис, 1–63 символа, без точек"
+            ips = _resolve_ips(sub)
+            if ips:
+                mine = _name_expected_ips() | _resolve_ips(host)
+                if not ips <= mine:
+                    return None, "", None, "имя %s занято: указывает на чужой адрес (%s)" % (
+                        sub, ", ".join(sorted(ips))[:80])
+            if opts["cert"] and _dns01_provider() != "cloudflare":
+                return None, "", None, "выпуск сертификата требует Cloudflare-токен с DNS:Edit (вкладка Сайт)"
+        extra = []
+        if sub:
+            extra.append("Поддомен и DNS")
+        if opts["cert"]:
+            extra.append("Сертификат")
+        if opts["nginx"]:
+            extra.append("nginx на ноде")
+        if opts["p443"] or opts["via_front"]:
+            extra.append("Вход под 443")
+        if opts["via_front"]:
+            extra += ["Туннель AWG", "Развилка мюкса"]
+        steps = ["Подключение по SSH", "Права root", "Xray", "Файлы агента",
+                 "Конфиг и порты", "Служба veil-agent", "Файрвол",
+                 "Токен ноды", "Регистрация"] + extra + ["Запись ноды"]
+    return opts, sub, steps, ""
+
+
 def _node_bootstrap_worker(jid):
-    import traceback, shlex
+    import traceback, shlex, sys
     with BOOT_LOCK:
         job = BOOT_JOBS.get(jid) or {}
         prm = dict(job.get("params") or {})
@@ -20421,8 +20574,182 @@ echo "${{ok:-не активно}}"
             st(8, "done", f"нода онлайн, отпечаток {str(entry.get('pin') or '')[:12]}… закреплён")
         else:
             st(8, "done", "нода добавлена, API ещё не отвечает — слежение включено")
+
+        # --- 9+. Опции укладки (#197): каждая по чекбоксу формы. Отказ опции —
+        # warn и шаг failed, но нода зарегистрирована и базовые шаги целы: хозяин
+        # видит, что не вышло, и доводит рукой, а не теряет ноду целиком.
+        opts = prm.get("opts") or {}
+        sub = (prm.get("subdomain") or "").strip().lower()
+        if opts or sub:
+            warns = []
+
+            def sidx(nm):
+                with BOOT_LOCK:
+                    return next((i for i, s in enumerate(job["steps"])
+                                 if s["name"] == nm), None)
+
+            def opt(nm, fn):
+                i = sidx(nm)
+                if i is None:
+                    return False
+                st(i, "running")
+                try:
+                    word = fn()
+                    st(i, "done", word or "готово")
+                    return True
+                except Exception as e:
+                    msg = _scrub(str(e)[:200], password)
+                    st(i, "failed", msg)
+                    warns.append("%s: %s" % (nm, msg[:120]))
+                    return False
+
+            def skip(nm, why):
+                i = sidx(nm)
+                if i is not None:
+                    st(i, "skipped", why)
+
+            def rec_update(fields):
+                # запись на диске могла измениться чужой рукой — накладываем
+                # только свои поля на тот список, что лежит сейчас
+                with _NODES_LOCK:
+                    cur = get_nodes()
+                    e2 = next((n for n in cur
+                               if (n.get("host") or "").strip().lower() == host.lower()), None)
+                    if e2 is None:
+                        raise RuntimeError("запись ноды исчезла во время укладки")
+                    e2.update(fields)
+                    save_nodes(cur)
+                    entry.update(fields)
+
+            # флаги опций пишутся СРАЗУ: уборка при удалении должна знать про
+            # обвязку, даже если укладка оборвалась на полпути
+            rec_update({"subdomain": sub,
+                        "opt_nginx": bool(opts.get("nginx")),
+                        "opt_443": bool(opts.get("p443") or opts.get("via_front")),
+                        "opt_cert": bool(opts.get("cert")),
+                        "opt_selfsni": bool(opts.get("selfsni")),
+                        "via_front": bool(opts.get("via_front")),
+                        "link_host": sub or host})
+
+            dns_ok = True
+            if sub:
+                def do_dns():
+                    if opts.get("via_front"):
+                        # через фронт имя смотрит на фасад, а не на ноду: клиент
+                        # идёт в :443 фронта, дальше AWG-прыжок и мюкс бэка
+                        return "; ".join(_front_dns_ensure(sub))[:250]
+                    v4 = sorted(ip for ip in _resolve_ips(host)
+                                if ipaddress.ip_address(ip).version == 4)
+                    if not v4:
+                        raise RuntimeError("адрес ноды %s не разрезолвился в IPv4 — "
+                                           "A-запись не поставлена" % host)
+                    return _node_dns_set(sub, v4[0])
+                dns_ok = opt("Поддомен и DNS", do_dns)
+
+            if opts.get("cert"):
+                def do_cert():
+                    me = os.path.abspath(__file__)
+                    py = sys.executable or "python3"
+                    hook = "%s %s --node-cert-push %s" % (py, me, sub)
+                    certp, keyp = _front_cert_issue(sub, deploy_hook=hook)
+                    ok, word = _node_cert_push(entry, certp, keyp)
+                    if not ok:
+                        raise RuntimeError(word)
+                    return "выпущен и передан на ноду"
+                opt("Сертификат", do_cert)
+
+            nginx_ok, dp = True, 0
+            if opts.get("nginx"):
+                def do_nginx():
+                    nonlocal dp
+                    sni_use = sub if (opts.get("selfsni") and sub) else sni
+                    r = rscript(_node_nginx_sh(sni_use, x_port, sub or name), timeout=420)
+                    if r.returncode != 0:
+                        raise RuntimeError(((r.stderr or "") + (r.stdout or "")).strip()[:200]
+                                           or "nginx не встал")
+                    m = re.search(r"VNODEOK (\d+)", r.stdout or "")
+                    if not m:
+                        raise RuntimeError("nginx не назвал decoy-порт: "
+                                           + (r.stdout or "")[-120:])
+                    dp = int(m.group(1))
+                    return "развилка :443, decoy 127.0.0.1:%d" % dp
+                nginx_ok = opt("nginx на ноде", do_nginx)
+
+            p443_ok = True
+            if opts.get("p443") or opts.get("via_front"):
+                if not nginx_ok:
+                    skip("Вход под 443", "nginx не встал — вход :443 некуда девать")
+                    p443_ok = False
+                else:
+                    def do_443():
+                        ph = sub or host
+                        r = rscript(_node_443_conf_sh(sub, ph, dp,
+                                                      bool(opts.get("selfsni"))), timeout=90)
+                        if r.returncode != 0 or "active" not in (r.stdout or ""):
+                            raise RuntimeError("агент не перезапущен под :443: "
+                                               + ((r.stderr or "") + (r.stdout or ""))[:150])
+                        return "public_port 443, имя " + ph
+                    p443_ok = opt("Вход под 443", do_443)
+
+            tun_ok = True
+            if opts.get("via_front"):
+                if not (nginx_ok and p443_ok):
+                    skip("Туннель AWG", "вход :443 не готов — туннель не имеет смысла")
+                    skip("Развилка мюкса", "туннель не поднят")
+                    tun_ok = False
+                else:
+                    def do_tun():
+                        back_ip = _hop_back_ip()
+                        if not back_ip:
+                            raise RuntimeError("публичный адрес бэка не назван — "
+                                               "endpoint туннеля не собрать")
+                        npriv, npub = _hop_keypair()
+                        tip = _node_tun_alloc(get_nodes())
+                        if not tip:
+                            raise RuntimeError("пул туннеля нод исчерпан (253 адреса)")
+                        keys = _node_tun_keys()
+                        bend = "%s:%d" % (back_ip, _node_tun_port())
+                        r = rscript(_node_awg_sh(npriv, tip, keys["public"], bend),
+                                    timeout=600)
+                        if r.returncode != 0 or "VNTUNOK" not in (r.stdout or ""):
+                            raise RuntimeError("туннель ноды не поднялся: "
+                                               + ((r.stderr or "") + (r.stdout or "")).strip()[:160])
+                        rec_update({"tun_ip": tip, "tun_pub": npub, "tun_priv": npriv,
+                                    "tun_port": _node_tun_port(),
+                                    "front_ip": _hop_addr4() or ""})
+                        _node_back_tunnel_write(get_nodes())
+                        # UDP-порт туннеля на бэке — best-effort, как файрвол ноды
+                        try:
+                            subprocess.run(["bash", "-c",
+                                'p=%d; '
+                                'if command -v ufw >/dev/null 2>&1 && ufw status 2>/dev/null | grep -q "Status: active"; then ufw allow $p/udp >/dev/null 2>&1 || true; fi; '
+                                'if command -v firewall-cmd >/dev/null 2>&1 && firewall-cmd --state >/dev/null 2>&1; then firewall-cmd --permanent --add-port=$p/udp >/dev/null 2>&1 || true; firewall-cmd --reload >/dev/null 2>&1 || true; fi'
+                                % _node_tun_port()], capture_output=True, timeout=30)
+                        except Exception:
+                            pass
+                        return "%s ↔ бэк %s" % (tip, bend)
+                    tun_ok = opt("Туннель AWG", do_tun)
+                    if tun_ok:
+                        def do_mux():
+                            if not (_load(_MUX_STATE, {}) or {}).get("applied"):
+                                raise RuntimeError("мюкс бэка не применён — строку некуда добавить")
+                            _mux_apply(confirm=True)
+                            return "строка %s → %s:443 в развилке бэка" % (sub, entry.get("tun_ip"))
+                        opt("Развилка мюкса", do_mux)
+                    else:
+                        skip("Развилка мюкса", "туннель не поднят")
+
+            def do_rec():
+                pp = 443 if p443_ok else int(x_port)
+                lh = sub if (sub and dns_ok) else host
+                rec_update({"public_port": pp, "link_host": lh})
+                return "ссылки будут на %s:%d" % (lh, pp)
+            opt("Запись ноды", do_rec)
+            with BOOT_LOCK:
+                job["warn"] = "; ".join(warns)
         finish(True)
-        _audit("node_bootstrap", host=host, name=name, api_port=api_port, x_port=x_port)
+        _audit("node_bootstrap", host=host, name=name, api_port=api_port, x_port=x_port,
+               subdomain=sub, opts=",".join(k for k, v in opts.items() if v))
     except subprocess.TimeoutExpired:
         with BOOT_LOCK:
             cur = next((s["name"] for s in job["steps"] if s["state"] == "running"), "?")
@@ -20454,7 +20781,7 @@ def _client_node_entries(st, u):
 
 def _agent_link(n, ap, u, c0):
     """vless+reality ссылка на агента-ноду из параметров /agent/hello."""
-    host = (n.get("host") or "").strip()
+    host = (n.get("link_host") or "").strip() or (n.get("host") or "").strip()
     qparts = {"type": "tcp", "security": "reality",
               "pbk": ap.get("public_key") or "",
               "fp": ap.get("fp") or "firefox",
@@ -20464,7 +20791,7 @@ def _agent_link(n, ap, u, c0):
     base = f"{c0.get('name') or 'Veil'} · {n.get('name') or host}"
     flag = str(n.get("flag") or "").strip()
     name = (flag + " " + base) if flag else base
-    return f"vless://{u}@{host}:{int(ap.get('port') or 443)}?{q}#{urllib.parse.quote(name)}"
+    return f"vless://{u}@{host}:{int(ap.get('public_port') or ap.get('port') or 443)}?{q}#{urllib.parse.quote(name)}"
 
 # Порядок предпочтения протокола при размещении клиента на ноде:
 # берём первый протокол клиента, который нода реально поддерживает.
@@ -20601,11 +20928,7 @@ def _node_agent_purge(node):
         sport = 22
     if not host or not key or not os.path.exists(key):
         return (False, "нет SSH-ключа панели — агент не снят автоматически")
-    cmd = ("systemctl disable --now veil-agent >/dev/null 2>&1; "
-           "pkill -9 -f '[x]ray-agent.json' >/dev/null 2>&1; "
-           "pkill -9 -f '[v]eil-agent/agent.py' >/dev/null 2>&1; "
-           "rm -rf /opt/veil-agent /etc/systemd/system/veil-agent.service; "
-           "systemctl daemon-reload >/dev/null 2>&1; echo VPURGED")
+    cmd = _node_purge_cmd(node)
     full = ["/usr/bin/ssh", "-p", str(sport)] + _ssh_opts(key) + [f"{user}@{host}", cmd]
     try:
         r = subprocess.run(full, capture_output=True, text=True, timeout=25,
@@ -20657,6 +20980,512 @@ def _repropagate_client_to_nodes(st, u):
             _node_call(n, "/api/ext/clients/update", {
                 "uuid": e["uuid"], "limit_gb": _gb_of(c0.get("limit_gb")),
                 "expiry_days": _node_expiry_days(c0)}, timeout=6)
+
+
+# --- Обвязка ноды (#197): nginx/:443, поддомен, серт, selfsni, текущий фронт ---
+# Туннель бэк↔нода — отдельный от прыжка интерфейс и пул: 10.30.0.0/28 занят
+# хопами целиком, 10.20.0.* — подписочным AWG, 10.10.0.* — WireGuard. Бэк держит
+# .1, каждая нода получает свой адрес от .2. Трафик гонит nginx-мюкс бэка
+# (proxy_pass в туннельный адрес), поэтому DNAT/nft ни на бэке, ни на ноде нет.
+NODE_TUN_NET = ipaddress.ip_network("10.31.0.0/24")
+NODE_TUN_BACK = "10.31.0.1"
+NODE_TUN_IF = "sbx-veilnode0" if SBX else "veilnode0"
+NODE_TUN_CONF = os.path.join(SBX or "/etc/amnezia/amneziawg", NODE_TUN_IF + ".conf")
+NODE_TUN_PORT_DEFAULT = 28460
+NODE_TUN_FILE = f"{BASE}/node_tunnel.json"
+NODE_TUN_MTU = 1280
+# на самой ноде интерфейс зовётся всегда одинаково — SBX-имена бэка туда не едут
+NODE_TUN_NODE_IF = "veilnode0"
+NODE_TUN_NODE_CONF = "/etc/amnezia/amneziawg/veilnode0.conf"
+NODE_TUN_NODE_PORT = 28461
+
+
+def _node_tun_keys():
+    """Ключи туннеля нод на бэке: ОДНА пара на все ноды, node_tunnel.json (0600)."""
+    d = _load(NODE_TUN_FILE, {}) or {}
+    if isinstance(d, dict) and d.get("private") and d.get("public"):
+        return d
+    priv, pub = _hop_keypair()
+    d = {"private": priv, "public": pub, "created": int(time.time())}
+    _save(NODE_TUN_FILE, d, 0o600)
+    return d
+
+
+def _node_tun_port():
+    try:
+        p = int(CFG_CACHE.get("node_tun_port") or 0)
+    except Exception:
+        p = 0
+    return p if 1 <= p <= 65535 else NODE_TUN_PORT_DEFAULT
+
+
+def _node_tun_alloc(nodes):
+    used = {str(n.get("tun_ip") or "") for n in nodes}
+    for i in range(2, 255):
+        a = str(NODE_TUN_NET.network_address + i)
+        if a not in used:
+            return a
+    return ""
+
+
+def _node_mux_pairs():
+    """Строки нод для SNI-развилки бэка: (имя, туннельный адрес:443). Читается
+    из nodes.json при КАЖДОМ _mux_apply — повторный apply не стирает ноды."""
+    out = []
+    for n in get_nodes():
+        if n.get("via_front") and n.get("subdomain") and n.get("tun_ip"):
+            out.append((str(n["subdomain"]).strip().lower(), "%s:443" % n["tun_ip"]))
+    return out
+
+
+def _node_back_tunnel_write(nodes):
+    """Конфиг veilnode0 на БЭКЕ: peer на каждую ноду через фронт. Идемпотентно:
+    совпавший байт-в-байт текст не перезапускается. Пустой список — туннель
+    снимается и conf удаляется (уборка после последней ноды)."""
+    peers = [n for n in nodes
+             if n.get("via_front") and n.get("tun_pub") and n.get("tun_ip")]
+    if not peers:
+        try:
+            os.remove(NODE_TUN_CONF)
+        except Exception:
+            pass
+        if not SBX:
+            subprocess.run(["awg-quick", "down", NODE_TUN_IF],
+                           capture_output=True, timeout=30)
+        return False
+    keys = _node_tun_keys()
+    jk = AWG_JUNK
+    lines = ["[Interface]",
+             "PrivateKey = %s" % keys["private"],
+             "ListenPort = %d" % _node_tun_port(),
+             "Address = %s/%d" % (NODE_TUN_BACK, NODE_TUN_NET.prefixlen),
+             "MTU = %d" % NODE_TUN_MTU]
+    for k in ("Jc", "Jmin", "Jmax", "S1", "S2", "S3", "S4", "H1", "H2", "H3", "H4"):
+        lines.append("%s = %s" % (k, jk.get(k, 0)))
+    lines.append("")
+    for n in peers:
+        lines += ["[Peer]",
+                  "PublicKey = %s" % n["tun_pub"],
+                  "AllowedIPs = %s/32" % n["tun_ip"], ""]
+    text = "\n".join(lines).rstrip("\n") + "\n"
+    os.makedirs(os.path.dirname(NODE_TUN_CONF), exist_ok=True)
+    old = ""
+    try:
+        with open(NODE_TUN_CONF, encoding="utf-8") as f:
+            old = f.read()
+    except Exception:
+        old = ""
+    if old == text:
+        return False
+    fd = os.open(NODE_TUN_CONF, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    with os.fdopen(fd, "w", encoding="utf-8") as f:
+        f.write(text)
+        f.flush()
+        os.fsync(f.fileno())
+    if not SBX:
+        subprocess.run(["awg-quick", "down", NODE_TUN_IF], capture_output=True, timeout=30)
+        subprocess.run(["awg-quick", "up", NODE_TUN_IF], capture_output=True, timeout=30)
+    return True
+
+
+def _node_dns_set(fqdn, ip):
+    """Серая A-запись имени ноды на названный адрес (образец A-ветки
+    _front_dns_ensure). Чужие записи того же имени снимаются — имя судил гейт."""
+    zid, zone = _cf_zone()
+    if not (fqdn == zone or fqdn.endswith("." + zone)):
+        raise RuntimeError("имя %s не в Cloudflare-зоне %s" % (fqdn, zone))
+    q = "/zones/%s/dns_records?type=A&name=%s&per_page=5" % (
+        urllib.parse.quote(zid), urllib.parse.quote(fqdn))
+    res = _cf_api("GET", q) or []
+    if len(res) == 1 and (res[0].get("content") or "") == ip and not res[0].get("proxied"):
+        return "A %s уже указывает на %s" % (fqdn, ip)
+    for r0 in res:
+        _cf_api("DELETE", "/zones/%s/dns_records/%s" % (
+            urllib.parse.quote(zid), urllib.parse.quote(r0.get("id") or "")))
+    _cf_api("POST", "/zones/%s/dns_records" % urllib.parse.quote(zid),
+            {"type": "A", "name": fqdn, "content": ip, "ttl": 60, "proxied": False})
+    return "A %s → %s (создана)" % (fqdn, ip)
+
+
+def _node_dns_del(fqdn):
+    """Уборка: снять A/AAAA имени ноды. Возвращает число снятых записей."""
+    zid, _ = _cf_zone()
+    n = 0
+    for typ in ("A", "AAAA"):
+        q = "/zones/%s/dns_records?type=%s&name=%s&per_page=5" % (
+            urllib.parse.quote(zid), typ, urllib.parse.quote(fqdn))
+        for r0 in _cf_api("GET", q) or []:
+            _cf_api("DELETE", "/zones/%s/dns_records/%s" % (
+                urllib.parse.quote(zid), urllib.parse.quote(r0.get("id") or "")))
+            n += 1
+    return n
+
+
+def _node_cert_push(n, certp, keyp):
+    """Передать fullchain/privkey на ноду (0600) и перечитать nginx. (ok, слово).
+    Та же дорога, что уборка: ключ панели, без пароля."""
+    import shlex
+    host = (n.get("host") or "").strip()
+    user = (n.get("ssh_user") or "root").strip() or "root"
+    key = (n.get("ssh_key") or "").strip()
+    try:
+        sport = int(n.get("ssh_port") or 22)
+    except Exception:
+        sport = 22
+    if not host or not key or not os.path.exists(key):
+        return (False, "нет SSH-ключа панели — сертификат не передан")
+    if not (os.path.exists(certp) and os.path.exists(keyp)):
+        return (False, "файлы сертификата не найдены")
+    base = ["/usr/bin/ssh", "-p", str(sport)] + _ssh_opts(key)
+    target = f"{user}@{host}"
+    try:
+        for local, remote in ((certp, "/opt/veil-agent/certs/fullchain.pem"),
+                              (keyp, "/opt/veil-agent/certs/privkey.pem")):
+            with open(local, "rb") as f:
+                r = subprocess.run(base + [target,
+                                           "mkdir -p /opt/veil-agent/certs && cat > "
+                                           + shlex.quote(remote + ".veil-tmp")],
+                                   stdin=f, capture_output=True, timeout=60)
+            if r.returncode != 0:
+                return (False, "передача %s: %s" % (os.path.basename(local),
+                                                    (r.stderr or b"").decode("utf-8", "ignore")[:120]))
+        r = subprocess.run(base + [target,
+                                   "cd /opt/veil-agent/certs && "
+                                   "mv -f fullchain.pem.veil-tmp fullchain.pem && "
+                                   "mv -f privkey.pem.veil-tmp privkey.pem && "
+                                   "chmod 0600 privkey.pem && "
+                                   "(nginx -t >/dev/null 2>&1 && systemctl reload nginx "
+                                   ">/dev/null 2>&1 || true) && echo VCERTOK"],
+                           capture_output=True, text=True, timeout=45,
+                           stdin=subprocess.DEVNULL)
+        if r.returncode == 0 and "VCERTOK" in (r.stdout or ""):
+            return (True, "сертификат передан, nginx перечитан")
+        return (False, ((r.stderr or "") + (r.stdout or "")).strip()[:160] or "сбой SSH")
+    except subprocess.TimeoutExpired:
+        return (False, "таймаут SSH — сертификат не передан")
+    except Exception as e:
+        return (False, str(e)[:160])
+
+
+def _node_cert_push_main(fqdn):
+    """CLI `--node-cert-push <имя>`: deploy-hook продления серта ноды. certbot
+    renew вызывает его сам — нода получает свежую цепь без руки хозяина."""
+    fqdn = (fqdn or "").strip().lower()
+    n = next((x for x in get_nodes()
+              if (x.get("subdomain") or "").strip().lower() == fqdn), None)
+    if n is None:
+        print("node-cert-push: нода с именем %s не найдена" % fqdn)
+        return
+    live = "%s/live/veil-%s" % (CERT_DIR, fqdn)
+    ok, word = _node_cert_push(n, live + "/fullchain.pem", live + "/privkey.pem")
+    print("node-cert-push %s: %s" % (fqdn, word))
+    if not ok:
+        raise RuntimeError(word)
+
+
+# Шаблоны ноды. __токены__ подставляет панель; $-строки nginx живут в кавычных
+# heredoc и python-вставках, поэтому bash их не исполняет.
+_NODE_NGINX_SH = """set -e
+if ss -H -ltn 2>/dev/null | awk '{print $4}' | grep -Eq '[:.]443$'; then
+  if [ ! -f /etc/nginx/veil-node-stream.conf ]; then
+    echo "VEILERR: :443 на ноде уже занят чужим процессом — nginx не встанет"; exit 4
+  fi
+fi
+if ! command -v nginx >/dev/null 2>&1; then
+  if command -v apt-get >/dev/null 2>&1; then
+    DEBIAN_FRONTEND=noninteractive apt-get update -qq >/dev/null 2>&1 || true
+    DEBIAN_FRONTEND=noninteractive apt-get install -y -qq nginx libnginx-mod-stream >/dev/null 2>&1 || true
+  elif command -v dnf >/dev/null 2>&1; then
+    dnf -y -q install nginx nginx-mod-stream >/dev/null 2>&1 || true
+  elif command -v yum >/dev/null 2>&1; then
+    yum -y -q install nginx nginx-mod-stream >/dev/null 2>&1 || true
+  elif command -v apk >/dev/null 2>&1; then
+    apk add nginx nginx-mod-stream >/dev/null 2>&1 || true
+  fi
+fi
+command -v nginx >/dev/null 2>&1 || { echo "VEILERR: nginx не установился (нет пакетного менеджера или интернета)"; exit 5; }
+mkdir -p /opt/veil-agent/site /opt/veil-agent/certs /etc/nginx/conf.d
+cat > /opt/veil-agent/site/index.html <<'EOSITE'
+__SITE__
+EOSITE
+if [ ! -s /opt/veil-agent/certs/fullchain.pem ]; then
+  openssl req -x509 -nodes -days 3650 -newkey rsa:2048 \
+    -keyout /opt/veil-agent/certs/privkey.pem -out /opt/veil-agent/certs/fullchain.pem \
+    -subj "/CN=__NAME__" >/dev/null 2>&1 || { echo "VEILERR: self-signed не собрался (нет openssl)"; exit 6; }
+fi
+chmod 0600 /opt/veil-agent/certs/privkey.pem
+freep() { for p in "$@"; do ss -H -ltnu 2>/dev/null | awk '{print $5}' | sed 's/.*://' | grep -qx "$p" || { echo "$p"; return 0; }; done; return 1; }
+DP=$(freep 8455 8456 8457 18455 28455) || { echo "VEILERR: свободный порт под decoy не найден"; exit 7; }
+python3 - "$DP" <<'EOPY'
+import sys
+dp = int(sys.argv[1])
+sni, xport, name = "__SNI__", __XPORT__, "__NAME__"
+stream = ("# VEIL-NODE stream-развилка (generated) — правка руками затрётся\\n"
+          "stream {\\n"
+          "    map $ssl_preread_server_name $veil_node_backend {\\n"
+          "        %s      127.0.0.1:%d;\\n"
+          "        default           127.0.0.1:%d;\\n"
+          "    }\\n"
+          "    server {\\n"
+          "        listen 443 reuseport;\\n"
+          "        listen [::]:443 reuseport;\\n"
+          "        proxy_protocol off;\\n"
+          "        ssl_preread on;\\n"
+          "        proxy_timeout 3600s;\\n"
+          "        proxy_pass $veil_node_backend;\\n"
+          "    }\\n"
+          "}\\n" % (sni, xport, dp))
+http = ("# VEIL-NODE decoy-сайт (generated) — правка руками затрётся\\n"
+        "server {\\n"
+        "    listen 127.0.0.1:%d ssl;\\n"
+        "    server_name %s;\\n"
+        "    ssl_certificate     /opt/veil-agent/certs/fullchain.pem;\\n"
+        "    ssl_certificate_key /opt/veil-agent/certs/privkey.pem;\\n"
+        "    root /opt/veil-agent/site;\\n"
+        "    index index.html;\\n"
+        "    location / { try_files $uri $uri/ /index.html; }\\n"
+        "}\\n" % (dp, name))
+open("/etc/nginx/veil-node-stream.conf", "w").write(stream)
+open("/etc/nginx/conf.d/veil-node.conf", "w").write(http)
+EOPY
+cp -a /etc/nginx/nginx.conf /etc/nginx/nginx.conf.veil-bak
+grep -qF 'include /etc/nginx/veil-node-stream.conf;' /etc/nginx/nginx.conf || \
+  printf '\\n# VEIL-NODE BEGIN\\ninclude /etc/nginx/veil-node-stream.conf;\\n# VEIL-NODE END\\n' >> /etc/nginx/nginx.conf
+if nginx -V 2>&1 | grep -q -- '--with-stream=dynamic'; then
+  # -R, не -r: в modules-enabled лежат симлинки, -r их при обходе не читает
+  if ! grep -Rq stream /etc/nginx/modules-enabled/ 2>/dev/null; then
+    for m in /usr/lib/nginx/modules/ngx_stream_module.so /usr/lib64/nginx/modules/ngx_stream_module.so; do
+      if [ -f "$m" ]; then
+        grep -qF "load_module $m;" /etc/nginx/nginx.conf || sed -i "1i load_module $m;" /etc/nginx/nginx.conf
+        break
+      fi
+    done
+  fi
+fi
+if ! nginx -t >/dev/null 2>&1; then
+  cp -a /etc/nginx/nginx.conf.veil-bak /etc/nginx/nginx.conf
+  rm -f /etc/nginx/conf.d/veil-node.conf /etc/nginx/veil-node-stream.conf
+  nginx -t >/dev/null 2>&1 || true
+  echo "VEILERR: nginx -t отверг конфиг ноды — откат к прежним байтам"; exit 8
+fi
+systemctl enable nginx >/dev/null 2>&1 || true
+systemctl reload nginx >/dev/null 2>&1 || systemctl restart nginx
+if command -v ufw >/dev/null 2>&1 && ufw status 2>/dev/null | grep -q "Status: active"; then
+  ufw allow 443/tcp >/dev/null 2>&1 || true
+fi
+if command -v firewall-cmd >/dev/null 2>&1 && firewall-cmd --state >/dev/null 2>&1; then
+  firewall-cmd --permanent --add-port=443/tcp >/dev/null 2>&1 || true
+  firewall-cmd --reload >/dev/null 2>&1 || true
+fi
+echo "VNODEOK $DP"
+"""
+
+
+def _node_nginx_sh(sni, xport, name):
+    return (_NODE_NGINX_SH.replace("__SITE__", _FRONT_SITE_HTML)
+            .replace("__SNI__", sni).replace("__XPORT__", str(int(xport)))
+            .replace("__NAME__", name))
+
+
+def _node_443_conf_sh(fqdn, public_host, decoy_port, selfsni):
+    """Правка agent.conf.json под вход :443: public_port/public_host всегда,
+    при selfsni ещё sni/listen/dest (Reality на своё имя, dest на петлевой decoy)."""
+    extra = ""
+    if selfsni:
+        extra = ('c["sni"] = "%s"\n'
+                 'c["listen"] = "127.0.0.1"\n'
+                 'c["dest"] = "127.0.0.1:%d"\n' % (fqdn, int(decoy_port)))
+    return ('python3 - <<\'EOPY\'\n'
+            'import json\n'
+            'p = "/opt/veil-agent/agent.conf.json"\n'
+            'c = json.load(open(p))\n'
+            'c["public_port"] = 443\n'
+            'c["public_host"] = "%s"\n'
+            '%s'
+            'json.dump(c, open(p, "w"), ensure_ascii=False, indent=2)\n'
+            'EOPY\n'
+            'systemctl restart veil-agent\n'
+            'sleep 2\n'
+            'systemctl is-active veil-agent\n' % (public_host, extra))
+
+
+def _node_awg_sh(node_priv, node_ip, back_pub, back_endpoint):
+    jk = AWG_JUNK
+    jlines = "".join("%s = %s\n" % (k, jk.get(k, 0))
+                     for k in ("Jc", "Jmin", "Jmax", "S1", "S2", "S3", "S4",
+                               "H1", "H2", "H3", "H4"))
+    return (_AWG_INSTALL_SH + """
+if ! command -v awg-quick >/dev/null 2>&1 || ! lsmod 2>/dev/null | awk '{print $1}' | grep -qx amneziawg; then
+  veil_awg_install
+fi
+mkdir -p /etc/amnezia/amneziawg
+umask 077
+cat > /tmp/.veil_node_tun.$$ <<'EOCONF'
+[Interface]
+PrivateKey = __NPRIV__
+ListenPort = __NPORT__
+Address = __NIP__/32
+MTU = __MTU__
+__JUNK__
+[Peer]
+PublicKey = __BPUB__
+Endpoint = __BEND__
+AllowedIPs = __TUNBACK__/32
+PersistentKeepalive = 25
+EOCONF
+if [ -f __CONF__ ] && cmp -s /tmp/.veil_node_tun.$$ __CONF__ && awg show __IF__ >/dev/null 2>&1; then
+  rm -f /tmp/.veil_node_tun.$$
+else
+  install -m 0600 /tmp/.veil_node_tun.$$ __CONF__
+  rm -f /tmp/.veil_node_tun.$$
+  awg-quick down __IF__ >/dev/null 2>&1 || true
+  awg-quick up __IF__ >/dev/null 2>&1
+fi
+awg show __IF__ >/dev/null 2>&1 || { echo "VEILERR: туннель __IF__ не поднялся"; exit 9; }
+echo VNTUNOK
+""".replace("__NPRIV__", node_priv).replace("__NIP__", node_ip)
+        .replace("__NPORT__", str(NODE_TUN_NODE_PORT))
+        .replace("__MTU__", str(NODE_TUN_MTU)).replace("__JUNK__", jlines.rstrip("\n"))
+        .replace("__BPUB__", back_pub).replace("__BEND__", back_endpoint)
+        .replace("__TUNBACK__", NODE_TUN_BACK).replace("__CONF__", NODE_TUN_NODE_CONF)
+        .replace("__IF__", NODE_TUN_NODE_IF))
+
+
+def _node_purge_cmd(node):
+    """Команда снятия агента; при обвязке (#197) ещё nginx-конф, decoy, серты и
+    AWG ноды. Байты для старой ноды — прежние."""
+    cmd = ("systemctl disable --now veil-agent >/dev/null 2>&1; "
+           "pkill -9 -f '[x]ray-agent.json' >/dev/null 2>&1; "
+           "pkill -9 -f '[v]eil-agent/agent.py' >/dev/null 2>&1; "
+           "rm -rf /opt/veil-agent /etc/systemd/system/veil-agent.service; ")
+    if node.get("opt_nginx") or node.get("via_front"):
+        cmd += ("rm -f /etc/nginx/conf.d/veil-node.conf /etc/nginx/veil-node-stream.conf; "
+                "sed -i '\\#include /etc/nginx/veil-node-stream.conf;#d; /# VEIL-NODE BEGIN/d; /# VEIL-NODE END/d' /etc/nginx/nginx.conf 2>/dev/null; "
+                "nginx -t >/dev/null 2>&1 && systemctl reload nginx >/dev/null 2>&1; ")
+    if node.get("via_front"):
+        cmd += ("awg-quick down %s >/dev/null 2>&1; rm -f %s; "
+                % (NODE_TUN_NODE_IF, NODE_TUN_NODE_CONF))
+    cmd += "systemctl daemon-reload >/dev/null 2>&1; echo VPURGED"
+    return cmd
+
+
+def _node_cleanup_worker(jid):
+    """Уборка после удаления ноды (#197): запись, DNS-имя, строка мюкса, туннель
+    бэка, сервер ноды. Каждый шаг best-effort: отказ назван словом, нода удалена
+    в любом случае (запись снимается первой)."""
+    import traceback
+    with BOOT_LOCK:
+        job = BOOT_JOBS.get(jid) or {}
+        prm = dict(job.get("params") or {})
+    node = dict(prm.get("node") or {})
+    host = (node.get("host") or "").strip()
+
+    def st(i, s, d=""):
+        _boot_step(jid, i, s, str(d)[:300])
+
+    warns = []
+
+    def step(i, fn):
+        st(i, "running")
+        try:
+            word = fn()
+            st(i, "done", word or "готово")
+        except Exception as e:
+            st(i, "failed", str(e)[:200])
+            warns.append(str(e)[:120])
+
+    def drop_record():
+        with _NODES_LOCK:
+            cur = get_nodes()
+            save_nodes([n for n in cur
+                        if (n.get("host") or "").strip().lower() != host.lower()])
+        return "запись снята"
+
+    def clients_del():
+        # При удалении ноды снимаем ВСЕ клиентские подключения к ней из state.json,
+        # иначе подписка продолжает выдавать мёртвые ссылки (как было с de1-81).
+        stt = _load(STATE, {}) or {}
+        removed = 0
+        for inb in (stt.get("inbounds") or {}).values():
+            if not isinstance(inb, dict):
+                continue
+            for c in (inb.get("clients") or []):
+                if not isinstance(c, dict):
+                    continue
+                nd = c.get("nodes")
+                if not isinstance(nd, dict):
+                    continue
+                for k in [k for k in nd if str(k).strip().lower() == host.lower()]:
+                    del nd[k]
+                    removed += 1
+        if removed:
+            _save(STATE, stt)
+            _audit("node_clients_purged", host=host, removed=removed)
+        return "подключений снято: %d" % removed
+
+    def dns_del():
+        sub = (node.get("subdomain") or "").strip().lower()
+        if not sub:
+            return "имени не было — нечего снимать"
+        n = _node_dns_del(sub)
+        return "записей снято: %d" % n
+
+    def mux_rebuild():
+        if not node.get("via_front"):
+            return "нода не ходила через фронт — мюкс не тронут"
+        if not (_load(_MUX_STATE, {}) or {}).get("applied"):
+            return "мюкс не применён — строки не было"
+        _mux_apply(confirm=True)
+        return "развилка пересобрана без имени ноды"
+
+    def tun_drop():
+        if not node.get("via_front"):
+            return "туннеля не было"
+        _node_back_tunnel_write(get_nodes())
+        return "peer снят, конфиг бэка пересобран"
+
+    def purge():
+        if (node.get("type") or "agent") != "agent":
+            return "не агент-нода: чужая панель не демонтируется"
+        key = (node.get("ssh_key") or "").strip()
+        if not key or not os.path.exists(key):
+            return "нет SSH-ключа панели — сервер не тронут"
+        user = (node.get("ssh_user") or "root").strip() or "root"
+        try:
+            sport = int(node.get("ssh_port") or 22)
+        except Exception:
+            sport = 22
+        full = ["/usr/bin/ssh", "-p", str(sport)] + _ssh_opts(key) + \
+            [f"{user}@{host}", _node_purge_cmd(node)]
+        r = subprocess.run(full, capture_output=True, text=True, timeout=45,
+                           stdin=subprocess.DEVNULL)
+        if r.returncode == 0 and "VPURGED" in (r.stdout or ""):
+            return "агент и обвязка сняты с сервера"
+        raise RuntimeError(((r.stderr or "") + (r.stdout or "")).strip()[:160] or "сбой SSH")
+
+    try:
+        step(0, drop_record)
+        step(1, clients_del)
+        step(2, dns_del)
+        step(3, mux_rebuild)
+        step(4, tun_drop)
+        step(5, purge)
+        with BOOT_LOCK:
+            job["done"] = True
+            job["ok"] = True
+            job["error"] = None
+            job["warn"] = "; ".join(warns)
+        _audit("node_delete", host=host, purged=True, cleanup="; ".join(warns) or "полная")
+    except Exception:
+        try:
+            with open(f"{BASE}/logs/panel.err", "a") as f:
+                f.write("node_cleanup: " + traceback.format_exc() + "\n")
+        except Exception:
+            pass
+        with BOOT_LOCK:
+            job["done"] = True
+            job["ok"] = False
+            job["error"] = "сбой уборки (см. logs/panel.err)"
 
 
 def _tg_api(method, path, body=None):
@@ -29912,10 +30741,11 @@ def _certbot_run(args, timeout):
     raise RuntimeError("certbot: " + last + (" (попыток: %d)" % attempt if attempt > 1 else ""))
 
 
-def _front_cert_issue(domain):
+def _front_cert_issue(domain, deploy_hook=None):
     """LE-сертификата произвольного домена через DNS-01 (Cloudflare-хук панели).
     В отличие от _cert_issue — НЕ трогает настройки панели (cert_domain/panel_domain),
-    продлевается общим циклом certbot renew (имя veil-<domain>)."""
+    продлевается общим циклом certbot renew (имя veil-<domain>). deploy_hook —
+    команда продления: у ноды (#197) это пересылка свежей цепи на её сервер."""
     live = "%s/live/veil-%s" % (CERT_DIR, domain)
     certp, keyp = live + "/fullchain.pem", live + "/privkey.pem"
     if os.path.exists(certp) and os.path.exists(keyp):
@@ -29950,7 +30780,7 @@ def _front_cert_issue(domain):
             "--manual-auth-hook", "%s %s --dns01-hook auth" % (py, me),
             "--manual-cleanup-hook", "%s %s --dns01-hook cleanup" % (py, me)]
     args += dargs + ["--non-interactive", "--agree-tos",
-                     "--deploy-hook", "systemctl reload nginx"]
+                     "--deploy-hook", deploy_hook or "systemctl reload nginx"]
     if os.path.exists("%s/renewal/veil-%s.conf" % (CERT_DIR, domain)) and \
             [n.lower() for n in (uni["keep"] or [domain])] != [h.lower() for h in uni["have"]]:
         args += ["--expand"]
@@ -32260,7 +33090,7 @@ _TGBP_STATE = f"{BASE}/tg_mp_port.json"   # помнит, на какой пор
 _MUX_STREAM_TMPL = """# VEIL-MUX (generated) — не редактируйте вручную
 stream {
     map $ssl_preread_server_name $veil_mux_backend {
-{vpn_lines}{web_sni_line}        {web_domain}      127.0.0.1:{web_port};
+{vpn_lines}{node_lines}{web_sni_line}        {web_domain}      127.0.0.1:{mux_domain_port};
 {tg_line}{mp_line}{selfsni_line}        default           127.0.0.1:{web_port};
     }
     server {
@@ -32568,8 +33398,38 @@ def _mux_ports_in_use():
             used.add(inb["port"])
     return used
 
+
+def _loop_reachable(port):
+    """Есть ли на ЭТОЙ коробке листнер, до которого nginx доходит с `127.0.0.1:port`.
+    Пригодны wildcard и петлевой адрес (`*`, `0.0.0.0`, `::`, `127.0.0.1`, `::1`);
+    листнер только на наружном адресе — НЕТ: ключ карты, ведущий на него, даёт
+    «connection refused» вместо страницы. `ss` не ответил — «нет», а не «все»
+    (мёртвый порт в карте дороже прежнего байта, тот же порядок, что у щита #307)."""
+    try:
+        p = int(port)
+    except (TypeError, ValueError):
+        return False
+    if not 0 < p < 65536:
+        return False
+    try:
+        out = subprocess.run(["ss", "-H", "-ltn"], capture_output=True,
+                             text=True, timeout=5).stdout
+    except Exception:
+        return False
+    suffix = ":" + str(p)
+    for line in out.splitlines():
+        cols = line.split()
+        if len(cols) < 4 or not cols[3].endswith(suffix):
+            continue
+        host = cols[3].rsplit(":", 1)[0] if ":" in cols[3] else ""
+        if host.strip("[]") in ("*", "0.0.0.0", "127.0.0.1", "::", "::1"):
+            return True
+    return False
+
+
 def _mux_stream_conf(web_port, tls_port, web_domain, vpn_domain, tg_domain="", mask_port=0, sni_pairs=None,
-                     mp_domain="", mp_port=0, web_sni="", mp_v6_relay_port=0, selfsni=None):
+                     mp_domain="", mp_port=0, web_sni="", mp_v6_relay_port=0, selfsni=None,
+                     ext_pairs=None, panel_port=0):
     # sni_pairs — [(domain, port), ...] для НЕСКОЛЬКИХ переводимых cert-TLS входов. Если
     # не передан — прежний единственный (vpn_domain, tls_port). Пустой/повторный домен
     # пропускается: пустой ключ дал бы nginx «conflicting parameter» в map.
@@ -32621,9 +33481,38 @@ def _mux_stream_conf(web_port, tls_port, web_domain, vpn_domain, tg_domain="", m
                    "        proxy_timeout 3600s;\n"
                    "        proxy_pass 127.0.0.1:%d;\n"
                    "    }\n" % (relay_port, relay_port)) if relay_port else ""
+    # #197: строки нод «через фронт» — ключ SNI ноды ведёт в её туннельный адрес
+    # (не петлю). Дубль ключа с любым прежним именем пропускается: map nginx не
+    # прощает «conflicting parameter». Пустой список — байты прежние.
+    node_lines = ""
+    for d, dest in (ext_pairs or []):
+        d = (d or "").strip().lower()
+        if not d or d in seen or d == (web_domain or "").strip().lower() \
+                or d == wsnid or d == (tg_domain or "").strip().lower() \
+                or d == (mpd if mp_line else "") \
+                or (selfsni and d == (selfsni[0] or "").strip().lower()):
+            continue
+        seen.add(d)
+        node_lines += "        %s      %s;\n" % (d, dest)
+    # #371: равный ключ имени панели ведёт на ПОРТ ПАНЕЛИ, а не на веб-порт мюкса. Под
+    # 8445 живут молчание (#536) и webproxy (#249), поэтому вход `:443` без порта под его
+    # именем попадал на `ssl_reject_handshake` — отсюда его «зависает» и «421 Misdirected
+    # Request» (браузер доносил `:authority` имени панели в живой h2-сеанс, заведённый под
+    # чужим SNI; RFC 9113 §9.2.1). `default` и `web.<база>` остаются на web_port — иначе
+    # фасад и webproxy потерялись бы. Порт берётся ТОЛЬКО живым: ключ на порт без
+    # петлевого листнера дал бы nginx «connection refused» вместо страницы.
+    mdp = int(web_port)
+    try:
+        pp = int(panel_port or 0)
+    except (TypeError, ValueError):
+        pp = 0
+    if pp and pp != mdp and _loop_reachable(pp):
+        mdp = pp
     return (_MUX_STREAM_TMPL.replace("{vpn_lines}", "".join(vlines))
+            .replace("{node_lines}", node_lines)
             .replace("{web_sni_line}", web_sni_line)
             .replace("{web_domain}", web_domain)
+            .replace("{mux_domain_port}", str(mdp))
             .replace("{web_port}", str(web_port))
             .replace("{tg_line}", tg_line)
             .replace("{mp_line}", mp_line)
@@ -34005,24 +34894,10 @@ WantedBy=multi-user.target
 """
 
 # Универсальный установщик фронта: одинаково исполняется по SSH и через curl|sh.
-_RELAY_INSTALL_TMPL = """#!/bin/bash
-# Veil double-hop FRONT: релей, обёрнутый в AmneziaWG, в туннельный адрес бэка.
-# Повторно запускаемо. Голый DNAT в публичный адрес бэка этим шагом не ставится.
-set -euo pipefail
-[ "$(id -u)" = 0 ] || { echo "VEILERR: нужен root (sudo -s или curl ... | sudo bash)"; exit 1; }
-if ! command -v nft >/dev/null 2>&1; then
-  if command -v apt-get >/dev/null 2>&1; then
-    DEBIAN_FRONTEND=noninteractive apt-get update -qq >/dev/null 2>&1 || true
-    DEBIAN_FRONTEND=noninteractive apt-get install -y -qq nftables >/dev/null 2>&1 || true
-  elif command -v dnf >/dev/null 2>&1; then dnf -y -q install nftables >/dev/null 2>&1 || true
-  elif command -v yum >/dev/null 2>&1; then yum -y -q install nftables >/dev/null 2>&1 || true
-  fi
-fi
-command -v nft >/dev/null 2>&1 || { echo "VEILERR: nftables не установлен и ставить нечем — установите вручную (apt/dnf install nftables)"; exit 2; }
-# AmneziaWG нужен и для туннеля прыжка, и для UDP-транспортов. Раньше релей
-# честно отказывался на голой коробке; теперь ставит его сам: сначала пакетами
-# официального PPA, потом — сборкой из исходников (dkms + awg-tools).
-veil_awg_install() {
+# Установка AmneziaWG — общая для релея фронта и туннеля ноды (#197): PPA с
+# codename-сторожем (#196), затем сборка из исходников. Рендер обоих шаблонов
+# подставляет этот текст, байты готовых скриптов не меняются.
+_AWG_INSTALL_SH = """veil_awg_install() {
   local kver os
   kver=$(uname -r)
   echo "[veil-awg] ставлю AmneziaWG для ядра $kver"
@@ -34093,7 +34968,26 @@ veil_awg_install() {
     exit 8
   }
   echo "[veil-awg] готово: awg-quick=$(command -v awg-quick), модуль загружен"
-}
+}"""
+
+_RELAY_INSTALL_TMPL = """#!/bin/bash
+# Veil double-hop FRONT: релей, обёрнутый в AmneziaWG, в туннельный адрес бэка.
+# Повторно запускаемо. Голый DNAT в публичный адрес бэка этим шагом не ставится.
+set -euo pipefail
+[ "$(id -u)" = 0 ] || { echo "VEILERR: нужен root (sudo -s или curl ... | sudo bash)"; exit 1; }
+if ! command -v nft >/dev/null 2>&1; then
+  if command -v apt-get >/dev/null 2>&1; then
+    DEBIAN_FRONTEND=noninteractive apt-get update -qq >/dev/null 2>&1 || true
+    DEBIAN_FRONTEND=noninteractive apt-get install -y -qq nftables >/dev/null 2>&1 || true
+  elif command -v dnf >/dev/null 2>&1; then dnf -y -q install nftables >/dev/null 2>&1 || true
+  elif command -v yum >/dev/null 2>&1; then yum -y -q install nftables >/dev/null 2>&1 || true
+  fi
+fi
+command -v nft >/dev/null 2>&1 || { echo "VEILERR: nftables не установлен и ставить нечем — установите вручную (apt/dnf install nftables)"; exit 2; }
+# AmneziaWG нужен и для туннеля прыжка, и для UDP-транспортов. Раньше релей
+# честно отказывался на голой коробке; теперь ставит его сам: сначала пакетами
+# официального PPA, потом — сборкой из исходников (dkms + awg-tools).
+__AWG_INSTALL__
 if ! command -v awg-quick >/dev/null 2>&1 || ! lsmod 2>/dev/null | awk '{print $1}' | grep -qx amneziawg; then
   veil_awg_install
 fi
@@ -35579,6 +36473,7 @@ def _relay_installer(hop, with_register=False):
     if _hop_tun_mode(hop)[1] == "vless" and not rev_sh:
         raise RuntimeError("портал reverse-ноги не собирается: " + rev_why)
     body = (_RELAY_INSTALL_TMPL
+            .replace("__AWG_INSTALL__", _AWG_INSTALL_SH)
             .replace("__APPLY_SH__", _RELAY_APPLY_SH)
             .replace("__KEEPER_SH__", _RELAY_KEEPER_SH)
             .replace("__FSH_SH__", _FSH_APPLY_SH)
@@ -44601,7 +45496,12 @@ def _mux_apply(vpn_domain=None, tg_domain=None, confirm=False, force=False, prot
                                                                and (_tg_mp_ipv6_want()
                                                                     or (_aaaa_publish_want()
                                                                         and _v6_bindable()))) else 0),
-                                 selfsni=(selfsni_name, selfsni_backend) if (selfsni_name and selfsni_port) else None))
+                                 selfsni=(selfsni_name, selfsni_backend) if (selfsni_name and selfsni_port) else None,
+                                 ext_pairs=_node_mux_pairs(),
+                                 # #371: равный ключ имени панели — на порт панели, если он
+                                 # назван в книжке (пустой/неснятый номер оставляет байты прежними)
+                                 panel_port=int(CFG_CACHE.get("panel_port") or 0))
+                                 )
     # подключаем stream-вставку в nginx.conf (топ-левел); load_module — только если модуль не грузится сам
     main = open(_NG_MAIN_BAK).read()
     changed = False
@@ -50297,32 +51197,281 @@ def _metrics_text():
     m("veil_inbounds_total", len(st.get("inbounds") or {}))
     return "\n".join(L) + "\n"
 
-# ---------- veil-zapret2 fix ----------
+# ---------- zapret2 fix (MTProxyL 1.9.9+, запасной путь veil-zapret2) ----------
 
 import subprocess as _sp
 
-def _fix_status():
+_FIX_PROFILES = [
+    {"id": "v3.1", "label": "v3.1 (по умолчанию)",
+     "desc": "Компактный PAWS + без-TS + fallback; по умолчанию ограничение повторов выключено (fb=0)"},
+    {"id": "v6", "label": "v6",
+     "desc": "Профиль без дополнительных настроек, общий для всех устройств"},
+    {"id": "v5", "label": "v5 (для WEB)",
+     "desc": "Ограничение новых соединений по IP без уменьшения TCP-окна; безопасный SYN-лимитер, нормально работает с WEB"},
+    {"id": "v4", "label": "v4 (экспериментальный)",
+     "desc": "Гибрид v1+v3: disorder+badsum, PAWS и нарезка ServerHello"},
+    {"id": "v3", "label": "v3 (ios+all)",
+     "desc": "PAWS и фрагментация ответа для iOS и остальных клиентов"},
+    {"id": "v2", "label": "v2",
+     "desc": "Адаптивное TCP-окно и отдельная обработка iOS"},
+    {"id": "v1", "label": "v1",
+     "desc": "Классический split с ручной настройкой окна"},
+]
+_FIX_PROFILE_MAP = {p["id"]: p for p in _FIX_PROFILES}
+_FIX_SMART_DESC = ("Чистый nftables (6-set state machine), без NFQUEUE; нормально "
+                   "работает только с WEB Proxy, заменяет iOS Fix v2; не сочетается "
+                   "с Zapret2 на одном порту 7443")
+_FIX_MT_VERSION_MIN = (1, 9, 9)
+
+def _fix_ver_tuple(s):
+    nums = [int(x) for x in re.findall(r"\d+", str(s or ""))[:3]]
+    while len(nums) < 3:
+        nums.append(0)
+    return tuple(nums)
+
+def _fix_mtproxyl_path():
+    p = "/usr/local/bin/mtproxyl"
+    if os.path.exists(p) and os.access(p, os.X_OK):
+        return p
+    return shutil.which("mtproxyl") or ""
+
+def _fix_mtproxyl_version():
+    try:
+        with open("/opt/mtproxyl/version", "r", encoding="utf-8") as f:
+            return f.read().strip()[:32]
+    except Exception:
+        return ""
+
+def _fix_conf_profile():
+    try:
+        with open("/opt/mtproxyl/nft-rules.conf", "r", encoding="utf-8", errors="ignore") as f:
+            m = re.search(r"^ZAPRET2_PROFILE=['\"]?([^'\"\s]+)", f.read(), re.M)
+            return m.group(1) if m else "v3.1"
+    except Exception:
+        return "v3.1"
+
+def _fix_mtproxyl_run(args, timeout=60):
+    exe = _fix_mtproxyl_path()
+    if not exe:
+        raise RuntimeError("mtproxyl не установлен на этом сервере")
+    env = os.environ.copy()
+    env["MTPROXYL_ASSUME_YES"] = "1"
+    env["DEBIAN_FRONTEND"] = "noninteractive"
+    env["MTPROXYL_LOCK_WAIT"] = "15"
+    try:
+        return _sp.run([exe] + list(args), capture_output=True, text=True,
+                       timeout=timeout, env=env)
+    except _sp.TimeoutExpired:
+        raise RuntimeError("mtproxyl " + " ".join(args) +
+                           ": превышено время ожидания (" + str(timeout) + " с)")
+    except OSError as e:
+        raise RuntimeError("mtproxyl: " + (str(e) or type(e).__name__))
+
+def _fix_clean_out(text):
+    s = re.sub(r"\x1b\[[0-9;]*m", "", text or "")
+    lines = [ln.strip() for ln in s.splitlines() if ln.strip()]
+    return " | ".join(lines[-4:])[:500]
+
+def _fix_run_err(r):
+    msg = _fix_clean_out((r.stderr or "") + "\n" + (r.stdout or ""))
+    return msg or ("код возврата " + str(getattr(r, "returncode", "?")))
+
+def _fix_mtproxyl_status_json():
+    r = _fix_mtproxyl_run(["nft", "status", "--json"], timeout=10)
+    if r.returncode != 0:
+        return None
+    s = r.stdout or ""
+    dec = json.JSONDecoder()
+    for i, ch in enumerate(s):
+        if ch != "{":
+            continue
+        try:
+            obj, _ = dec.raw_decode(s[i:])
+        except Exception:
+            continue
+        if isinstance(obj, dict) and "zapret2" in obj and "nft" in obj:
+            return obj
+    return None
+
+def _fix_legacy_status():
     try:
         r = _sp.run(["systemctl", "is-active", "veil-zapret2"],
                     capture_output=True, text=True, timeout=5)
         active = r.stdout.strip() == "active"
     except Exception:
         active = False
-    installed = __import__("os").path.exists("/opt/veil-zapret2/bin/nfqws2")
-    return {"installed": installed, "active": active}
+    installed = os.path.exists("/opt/veil-zapret2/bin/nfqws2")
+    return {
+        "backend": "legacy",
+        "version": "",
+        "installed": installed,
+        "active": active,
+        "profile": "",
+        "profile_label": "старый veil-zapret2",
+        "profile_desc": "Выбор профилей доступен после обновления MTProxyL до 1.9.9+",
+        "profiles": [],
+        "port": None,
+        "instances": [],
+        "applied": False,
+        "smart": {"available": False, "active": False, "selected": False,
+                  "service_active": False, "rules_active": False,
+                  "label": "Smart Limiter December 2026", "desc": _FIX_SMART_DESC},
+    }
 
-def _fix_enable():
-    # Если не установлен — отдаём ошибку с подсказкой
-    import os
+def _fix_mtproxyl_status():
+    ver = _fix_mtproxyl_version()
+    try:
+        js = _fix_mtproxyl_status_json()
+    except Exception:
+        js = None
+    z = js.get("zapret2") if isinstance(js, dict) else None
+    z = z if isinstance(z, dict) else {}
+    n = js.get("nft") if isinstance(js, dict) else None
+    n = n if isinstance(n, dict) else {}
+    if js is not None:
+        profile = str(z.get("profile") or "v3.1")
+        active = bool(z.get("service_active"))
+        port = z.get("port")
+        instances = z.get("instances") or []
+    else:
+        profile = _fix_conf_profile()
+        try:
+            r = _sp.run(["systemctl", "is-active", "mtproxyl-zapret2"],
+                        capture_output=True, text=True, timeout=5)
+            active = r.stdout.strip() == "active"
+        except Exception:
+            active = False
+        port = None
+        instances = []
+    b = "/opt/mtproxyl-zapret2/bin/nfqws2"
+    installed = os.path.isfile(b) and os.access(b, os.X_OK)
+    pm = _FIX_PROFILE_MAP.get(profile) or {"id": profile, "label": profile, "desc": ""}
+    mode = str(n.get("mode") or "")
+    rules_active = bool(n.get("rules_active"))
+    smart_active = bool(rules_active and mode == "smart_dec2026")
+    return {
+        "backend": "mtproxyl",
+        "version": ver,
+        "installed": bool(installed),
+        "active": active,
+        "profile": profile,
+        "profile_label": pm.get("label") or profile,
+        "profile_desc": pm.get("desc") or "",
+        "profiles": [dict(x) for x in _FIX_PROFILES],
+        "port": port,
+        "instances": instances if isinstance(instances, list) else [],
+        "applied": bool(z.get("applied")),
+        "smart": {
+            "available": True,
+            "active": smart_active,
+            "selected": bool(mode == "smart_dec2026"),
+            "service_active": bool(n.get("service_active")),
+            "rules_active": rules_active,
+            "label": "Smart Limiter December 2026",
+            "desc": _FIX_SMART_DESC,
+        },
+    }
+
+def _fix_status():
+    if _fix_mtproxyl_path() and _fix_ver_tuple(_fix_mtproxyl_version()) >= _FIX_MT_VERSION_MIN:
+        return _fix_mtproxyl_status()
+    return _fix_legacy_status()
+
+def _fix_profile_cmd(profile):
+    if profile == "v1":
+        return ["nft", "zapret2-v2", "off"]
+    return ["nft", "zapret2-" + profile, "on"]
+
+def _fix_set_profile(profile):
+    profile = str(profile or "").strip()
+    if profile not in _FIX_PROFILE_MAP:
+        raise RuntimeError("неизвестный профиль Zapret2: " + profile[:40])
+    st = _fix_status()
+    if st.get("backend") != "mtproxyl":
+        raise RuntimeError("выбор профилей требует MTProxyL 1.9.9+")
+    if not st.get("installed"):
+        raise RuntimeError("Zapret2 MTProxyL не установлен на этом сервере")
+    r = _fix_mtproxyl_run(_fix_profile_cmd(profile), timeout=60)
+    if r.returncode != 0:
+        raise RuntimeError(_fix_run_err(r))
+    return _fix_status()
+
+def _fix_smart_set(on):
+    st = _fix_status()
+    if st.get("backend") != "mtproxyl":
+        raise RuntimeError("Smart Limiter требует MTProxyL 1.9.9+")
+    if on:
+        if st.get("smart", {}).get("active"):
+            return st
+        was_zap = bool(st.get("active"))
+        if was_zap:
+            r = _fix_mtproxyl_run(["nft", "zapret2-stop"], timeout=30)
+            if r.returncode != 0:
+                raise RuntimeError(_fix_run_err(r))
+        r = _fix_mtproxyl_run(["nft", "smart-dec2026"], timeout=90)
+        if r.returncode != 0:
+            err = _fix_run_err(r)
+            if was_zap:
+                try:
+                    rr = _fix_mtproxyl_run(["nft", "zapret2-start"], timeout=60)
+                    if rr.returncode != 0:
+                        err += " (Zapret2 не восстановлен: " + _fix_run_err(rr) + ")"
+                except Exception as e:
+                    err += " (Zapret2 не восстановлен: " + str(e) + ")"
+            raise RuntimeError(err)
+    else:
+        if st.get("smart", {}).get("active"):
+            r = _fix_mtproxyl_run(["nft", "remove"], timeout=30)
+            if r.returncode != 0:
+                raise RuntimeError(_fix_run_err(r))
+    return _fix_status()
+
+def _fix_legacy_enable():
     if not os.path.exists("/usr/local/sbin/veil-zapret2-start.sh"):
         raise RuntimeError("veil-zapret2 не установлен на этом сервере")
     _sp.run(["systemctl", "enable", "--now", "veil-zapret2"],
             capture_output=True, text=True, timeout=15, check=True)
     return _fix_status()
 
-def _fix_disable():
+def _fix_legacy_disable():
     _sp.run(["systemctl", "disable", "--now", "veil-zapret2"],
             capture_output=True, text=True, timeout=15)
+    return _fix_status()
+
+def _fix_enable():
+    st = _fix_status()
+    if st.get("backend") != "mtproxyl":
+        return _fix_legacy_enable()
+    if not st.get("installed"):
+        raise RuntimeError("Zapret2 MTProxyL не установлен на этом сервере")
+    if st.get("active"):
+        return st
+    removed_smart = False
+    if st.get("smart", {}).get("active"):
+        r = _fix_mtproxyl_run(["nft", "remove"], timeout=30)
+        if r.returncode != 0:
+            raise RuntimeError("не удалось остановить Smart Limiter: " + _fix_run_err(r))
+        removed_smart = True
+    r = _fix_mtproxyl_run(["nft", "zapret2-start"], timeout=60)
+    if r.returncode != 0:
+        err = _fix_run_err(r)
+        if removed_smart:
+            try:
+                rr = _fix_mtproxyl_run(["nft", "smart-dec2026"], timeout=90)
+                if rr.returncode != 0:
+                    err += " (Smart Limiter не восстановлен: " + _fix_run_err(rr) + ")"
+            except Exception as e:
+                err += " (Smart Limiter не восстановлен: " + str(e) + ")"
+        raise RuntimeError(err)
+    return _fix_status()
+
+def _fix_disable():
+    st = _fix_status()
+    if st.get("backend") != "mtproxyl":
+        return _fix_legacy_disable()
+    r = _fix_mtproxyl_run(["nft", "zapret2-stop"], timeout=30)
+    if r.returncode != 0:
+        raise RuntimeError(_fix_run_err(r))
     return _fix_status()
 
 # ---------- statistics ----------
@@ -51404,8 +52553,13 @@ def _dynv6_ensure_rec(zid, zone, label, rtype, data):
     data = (data or "").strip()
     def _nm(r):
         return str(r.get("name") or "").lower().rstrip(".")
+    # апекс в dynv6 живёт с ПУСТЫМ name: поиск по полному имени его не видел,
+    # и осиротевшая AAAA базы не снималась рубильником #452 (живой случай 20.11)
+    apex = label == zone
     same = [r for r in _dynv6_records(zid)
-            if (r.get("type") or "").upper() == rtype and _nm(r) in (label, label + "." + zone)]
+            if (r.get("type") or "").upper() == rtype and (
+                _nm(r) in (label, label + "." + zone)
+                or (apex and _nm(r) in ("", "@")))]
     target = next((r for r in same if (r.get("data") or "").strip() == data), None)
     changed = False
     if data:
@@ -51431,7 +52585,7 @@ def _dynv6_ensure_rec(zid, zone, label, rtype, data):
                     pass
         else:
             _dynv6_api("POST", "/zones/%s/records" % zid,
-                       {"name": label, "type": rtype, "data": data})
+                       {"name": "" if apex else label, "type": rtype, "data": data})
             changed = True
     else:
         for r in same:
@@ -53743,6 +54897,15 @@ def _web_tls_ctx():
         ctx.load_cert_chain(cert, key)
     except Exception:
         return None
+    # мера #537: путь LTE телефона режет TLS1.3 hello (1542 Б) на 1308+234, хвост
+    # теряется в пути, панель молчит 10 с, браузер крутит бесконечную загрузку.
+    # При только TLS1.2 привет перестаёт расти за пределы одного сегмента.
+    # Откат: cp panel.py.bak-tls12-XXXX /opt/vpnpanel/panel.py && systemctl restart vpnpanel
+    try:
+        ctx.maximum_version = ssl.TLSVersion.TLSv1_2
+        ctx.options |= ssl.OP_NO_TICKET
+    except Exception:
+        pass
     _WEB_CTX = ctx
     return ctx
 
@@ -53816,7 +54979,8 @@ _VEIL_NAMES_TTL_EMPTY = 20.0
 _VEIL_SNI_SILENT = 0
 _VEIL_SNI_LOGGED = 0.0
 _VEIL_NAMES_WARN_TS = 0.0
-_VEIL_HELLO_PEEK = 0.6
+_VEIL_HELLO_PEEK = 2.0
+_VEIL_HELLO_HARD = 6.0
 _VEIL_HELLO_CAP = 16389
 _VEIL_HOST_RE = re.compile(r"(?im)^host:[ \t]*([^\r\n]+)")
 _VEIL_NAME_OK = re.compile(r"^[a-z0-9._-]{1,253}$")
@@ -53891,9 +55055,8 @@ def _veil_hello_sni(buf):
         if len(buf) < 5 or buf[0] != 0x16:
             return None
         rlen = int.from_bytes(buf[3:5], "big")
-        if len(buf) < 5 + rlen:
-            return None
         h = buf[5:5 + rlen]
+        whole = len(h) >= rlen        # запись цела: лишь тогда "имени нет" — вывод, а не догадка
         if len(h) < 42 or h[0] != 0x01:
             return None
         sid = int.from_bytes(h[38:39], "big")     # 1+3 заголовок, 2+32 версия и random
@@ -53905,12 +55068,13 @@ def _veil_hello_sni(buf):
         if i > len(h):
             return None
         if i + 2 > len(h):
-            return ""
+            return "" if whole else None
         ext_end = i + int.from_bytes(h[i:i + 2], "big")
-        if ext_end > len(h):
+        if ext_end > len(h) and whole:
             return None
+        limit = min(ext_end, len(h))
         i += 2
-        while i + 4 <= ext_end:
+        while i + 4 <= limit:
             et = int.from_bytes(h[i:i + 2], "big")
             el = int.from_bytes(h[i + 2:i + 4], "big")
             body = h[i + 4:i + 4 + el]
@@ -53931,6 +55095,8 @@ def _veil_hello_sni(buf):
                     j += 3 + nl
                 return ""
             i += 4 + el
+        if limit < ext_end:
+            return None               # списка имён не видно: судить нельзя, пусть ждут байты
         return ""
     except Exception:
         return None
@@ -53955,8 +55121,11 @@ def _veil_peek_hello(sock, wait=_VEIL_HELLO_PEEK):
     `D6`, gp/f108_sni_silence_test.py). Когда новых байт не прибыло, ждём дешёвой
     паузой, а не пустым опросом."""
     buf = b""
-    end = time.time() + max(0.0, wait)
+    started = time.time()
+    hard = started + max(wait, _VEIL_HELLO_HARD)
+    end = started + max(0.0, wait)
     while True:
+        end = min(end, hard)
         ready_left = end - time.time()
         try:
             ready = bool(select.select([sock], [], [], max(0.0, min(ready_left, 0.2)))[0])
@@ -53974,10 +55143,16 @@ def _veil_peek_hello(sock, wait=_VEIL_HELLO_PEEK):
             return buf              # соединение закрыто: дополнений не будет
         grown = len(data) > len(buf)
         buf = data
+        if grown:
+            # байты прибывают: добиваем окно паузы, иначе привет, разрезанный
+            # посреди имени DPI-евейдером, молчит, хотя через миг дозаполнится
+            end = time.time() + wait
         if len(buf) >= 5:
             need = 5 + int.from_bytes(buf[3:5], "big")
             if len(buf) >= need or len(buf) >= _VEIL_HELLO_CAP:
                 return buf          # запись собрана
+            elif _veil_hello_sni(buf) is not None:
+                return buf          # имя уже видно целиком: хвост записи мог потеряться в пути
         left = end - time.time()
         if left <= 0:
             return buf              # время вышло: что собрали, то и разбирать
@@ -57255,6 +58430,7 @@ def _bot_delivery_state(force=False):
     длина секрета вместо секрета.
     """
     token = CFG_CACHE.get("bot_token", "") or ""
+    disabled = _bot_disabled()
     try:
         paused = bool((_mv_load() or {}).get("pause_bot"))
     except Exception as e:
@@ -57266,11 +58442,14 @@ def _bot_delivery_state(force=False):
     out = {
         "configured": bool(token),
         "bot": _bot_fp(token) if token else "",
-        "mode": "webhook" if local_url else "poll",
+        "mode": "off" if disabled else ("webhook" if local_url else "poll"),
         "webhook_url": local_url,
         "webhook_default": _bot_webhook_default_url(),
         "secret_len": len(str(CFG_CACHE.get("bot_webhook_secret") or "")),
         "paused": paused,
+        "disabled": disabled,
+        "disabled_label": str(CFG_CACHE.get("bot_disabled_label") or ""),
+        "off_letters": _bot_off_count(),
         "chat_ids": [str(x) for x in (CFG_CACHE.get("bot_chat_ids") or [])],
         "queued": _notify_q.qsize(),
         "queue_max": _NOTIFY_QUEUE_MAX,
@@ -57286,6 +58465,23 @@ def _bot_delivery_state(force=False):
         out["tz"] = _tz_label()
     except Exception:
         out["tz"] = ""
+    if disabled:
+        # Выключенный бот не трогает Telegram НИЧЕМ — и карточка в том числе:
+        # `_bot_webhook_info` это живой вызов от имени бота, а хозяин выключил
+        # его ровно тогда, когда не хочет, чтобы кто-то стучался. Поэтому адрес
+        # у Telegram НЕ спрашивается, а его неизвестность называется словом.
+        out["warnings"].append("Бот ВЫКЛЮЧЕН: опрос очереди молчит, команды по "
+                               "вебхуму не исполняются, письма наружу не уходят. "
+                               "Токен, чаты и вебхум сохранены — включается кнопкой "
+                               "ниже, вклеивать секрет заново не надо.")
+        if out["off_letters"]:
+            out["warnings"].append("За время выключателя панель не отправила писем: "
+                                   "%d. Они не накоплены и не уйдут после включения "
+                                   "— это уведомления о том, что уже прошло."
+                                   % out["off_letters"])
+        out["warnings"].append("Адрес вебхума у Telegram НЕ спрошен: бот выключен. "
+                               "После включения карточка спросит сама.")
+        return out
     if not token:
         out["warnings"].append("Токен бота не задан — панель никуда не пишет.")
         return out
@@ -57342,9 +58538,19 @@ def _bot_poll_loop():
     # команда, присланная пока панель была мертва, исполнялась ещё раз. `offset`
     # читают с диска до первого запроса и двигают только после отработанной пачки.
     last_update_id = _bot_poll_restore()
+    # Пачка, пришедшая после выключателя: её нельзя исполнять задним числом.
+    _skipping = False     # ждём первую пачку после включения
+    _skip_n = 0           # сколько команд в ней промолчали
     while True:
         _asked = False   # спросили ли наружу — только это даёт право говорить о слепоте
         try:
+            if _bot_disabled():
+                # выключенный бот не звонит в Telegram НИЧЕМ: ни getUpdates, ни
+                # ответ на вебхум. Хозяин мог выключить его именно потому, что
+                # бот где-то мешал, — слушать очередь втихую было бы обманом
+                _skipping = True   # первая пачка после включения идёт в счёт, не в работу
+                time.sleep(30)
+                continue
             if _mv_load().get("pause_bot"):
                 time.sleep(30)
                 continue
@@ -57359,7 +58565,24 @@ def _bot_poll_loop():
                     data = json.load(resp)
                 if data.get("ok"):
                     _bot_listen_mark(True)
-                    for update in data.get("result", []):
+                    batch = data.get("result", []) or []
+                    if _skipping:
+                        # команды, накопленные при ВЫКЛЮЧЕННОМ боте, не исполняются
+                        # задним числом: их ждали тогда, когда бот был жив, а не через
+                        # сутки. `offset` сдвигается сразу — Telegram считает их
+                        # доставленными и обратно не вернёт. Пачка из 100 значит, что
+                        # в очереди ещё осталось: молчим до последней.
+                        for update in batch:
+                            last_update_id = max(last_update_id, update["update_id"])
+                        _bot_poll_note(last_update_id)
+                        _skip_n += len(batch)
+                        _skipping = len(batch) >= 100
+                        if not _skipping and _skip_n:
+                            _audit("bot_backlog_dropped", n=_skip_n)
+                            _skip_n = 0
+                        time.sleep(2)
+                        continue
+                    for update in batch:
                         last_update_id = max(last_update_id, update["update_id"])
                         try:
                             # тот же порядок, что в фоновом тике: состояние — под
@@ -57713,6 +58936,11 @@ def _tg_send_document(chat_id, fname, raw, caption=""):
     token = CFG_CACHE.get("bot_token", "")
     if not token:
         return False
+    if _bot_disabled():
+        # backup-почта ходует мимо общей очереди писем; выключатель обязан
+        # закрыть и её, иначе «молчит» значило бы «молчит, кроме файла»
+        _bot_off_count(1)
+        return False
     boundary = "veilbk" + secrets.token_hex(8)
     def field(name, value):
         return (f"--{boundary}\r\nContent-Disposition: form-data; name=\"{name}\"\r\n\r\n{value}\r\n").encode()
@@ -57794,6 +59022,9 @@ _MV_PRIVATE = {"config.json", "state.json", "sessions.json", "sessions_meta.json
                # ключевая пара туннеля бэка (0600, здесь же закрытый WG-ключ) и
                # снимок развязок обхода — состояние живой коробки, в дерево не едет (#549)
                "hop_tunnel.json", "bypass_resolved.json",
+               # #197: ключевая пара туннеля нод (0600) — то же назначение, что
+               # hop_tunnel.json: закрытый ключ живой коробки, в дерево не едет
+               "node_tunnel.json",
                # #570: снимок дедупа бота (`update_id` и метки времени) — приватный
                # не по содержанию, а по назначению: без него рестарт переигрывает
                # сутки очереди, а перенос на чужой хост обязан нести его закрытым
@@ -59846,9 +61077,9 @@ def _ai_key_check(ov=None):
 # ядро не изменяет — она только скачивает, кладёт и запускает штатными флагами,
 # поэтому GPL-3.0 обязывает нас назвать источник, а не отдавать исходники: это
 # делает `flux/CREDITS`.
-FLUX_VER = "v0.4.1"
+FLUX_VER = "v0.17.1"
 FLUX_ASSET = "openflux-linux-amd64"
-FLUX_SHA = "428f5b2a1dbaf06778dc3274c1dbb3fd70d9e6caecce6440146cd53c3998611a"
+FLUX_SHA = "c0d00461e8cc59e48429b239fd8044b1c1aaa3769968a7c9160c488f4bd63f3b"
 FLUX_DL = ("https://github.com/p1neappleXpress/OpenFlux/releases/download/"
            + FLUX_VER + "/" + FLUX_ASSET)
 FLUX_SUMS_DL = ("https://github.com/p1neappleXpress/OpenFlux/releases/download/"
@@ -59901,12 +61132,34 @@ FLUX_CARRIERS = (
     # входа и без телефона, — в отличие от Яндекса и Mail.ru, где нужен аккаунт.
     # Адрес комнаты живёт в запросе (`?room=`), поэтому у строки стоит
     # `keep_query`: обычный разрез по `?` убил бы саму комнату.
+    # v0.17.x: telemost — Yandex Telemost conference, all participants join
+    # as "Гость", no account needed. The URL is given to --url because the
+    # core has no --telemost-url flag; only one carrier may own --url.
+    {"type": "telemost", "pri": 85, "flag": "--url",
+     "name": "Телемост (гость)", "keep_query": False,
+     "hint": "https://telemost.yandex.ru/j/1234567890",
+     "re": re.compile(r"https://telemost\.yandex\.ru/j/[0-9]{6,32}")},
+    # v0.17.x: boards — Yandex Board whiteboard open to guests, hash in query.
+    {"type": "boards", "pri": 80, "flag": "--boards-url",
+     "name": "Яндекс Доска (гость)", "keep_query": True,
+     "hint": "https://boards.yandex.ru/whiteboard/?hash=…",
+     "re": re.compile(r"https://boards\.yandex\.ru/whiteboard/"
+                      r"\?hash=[0-9a-f]{32}")},
+    # v0.17.x: avito — Avito Code rooms, packed base64 room list.
+    {"type": "avito", "pri": 75, "flag": "--avito-url",
+     "name": "Avito Code (гость)", "keep_query": False,
+     "hint": "base64url-список комнат (8+ символов)",
+     "re": re.compile(r"[A-Za-z0-9_-]{8,4096}")},
+    # v0.17.x: cupsonline accepts the packed base64 room list printed by the
+    # exit; the old ?room=<uuid> form is still accepted by parseRooms, so keep
+    # both forms accepted for already saved configurations.
     {"type": "cupsonline", "pri": 70, "flag": "--cupsonline-url",
      "name": "Cups.online", "keep_query": True,
-     "hint": "https://interview.cups.online/live-coding/?room=…",
-     "re": re.compile(r"https://interview\.cups\.online/live-coding/"
+     "hint": "base64url-список комнат или https://interview.cups.online/live-coding/?room=…",
+     "re": re.compile(r"(?:[A-Za-z0-9_-]{8,4096}|"
+                      r"https://interview\.cups\.online/live-coding/"
                       r"\?room=[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-"
-                      r"[0-9a-f]{4}-[0-9a-f]{12}")},
+                      r"[0-9a-f]{4}-[0-9a-f]{12})")},
     # `r7` — носитель, сочинённый здесь. Байты скрипта и подпись к нему панель
     # держит на коробке, но ссылку чужого документа строка всё равно обязана
     # спросить: живым промером снято, что ядро передаёт скрипту адрес через
@@ -60075,6 +61328,12 @@ def _flux_carriers_ok(raw):
             continue
         seen.add(t)
         out.append(_flux_car_prj(c) | {"url": url})
+    # v0.17.x: telemost и r7 оба_GET URL через общий флаг --url; два --url в
+    # одном юните ядро не примет. Один документ — один владелец --url.
+    flags = [c["flag"] for c in out if c.get("flag") == "--url"]
+    if len(flags) > 1:
+        bad.append("нельзя вместе Телемост и R7: оба используют --url")
+        out = [c for c in out if c.get("flag") != "--url"]
     out.sort(key=lambda x: -x["pri"])
     return out, bad
 
@@ -60180,6 +61439,14 @@ def _flux_unit_body(st):
     # `--url`, каким кормит одиночный транспорт.
     urls += "".join(f' --script-path="{os.path.join(FLUX_CAR_DIR, c["script"] + ".js")}"'
                     f' --script-pubkey={c["pubkey"]}' for c in cars if c.get("own"))
+    env = ""
+    if any(c["type"] == "avito" for c in cars):
+        cpath = os.path.join(FLUX_DIR, "avito_cookies.txt")
+        if os.path.exists(cpath) and os.path.getsize(cpath) > 0:
+            urls += f' --avito-cookies={cpath}'
+        # The gate must live in FLUX_DIR: PrivateTmp gives the service its own
+        # /tmp, so the panel cannot clear a 429 hold left in /tmp otherwise.
+        env = f'Environment=OPENFLUX_AVITO_GATE_FILE={FLUX_DIR}/avito_gate\n'
     extra = ""
     if mode == "l3":
         # сырые сокеты и таблицы маршрутов: без этих прав `l3` падает на старте
@@ -60194,6 +61461,7 @@ def _flux_unit_body(st):
         "StartLimitBurst=5\n\n"
         "[Service]\n"
         "Type=simple\n"
+        + env +
         f"WorkingDirectory={FLUX_DIR}\n"
         f"ExecStart={FLUX_BIN} --role=exit --mode={mode} --negotiate"
         f" --transports={tl}{urls} --direct-listen=0.0.0.0:{port}"
@@ -60559,6 +61827,80 @@ def _flux_link():
     return {"link": link, "carriers": [c["type"] for c in cars],
             "dial": f"{host}:{port}",
             "note": note}
+
+
+def _flux_mint_avito_room():
+    """Avito Code выдаёт комнаты анонимно: POST /web/1/code/room без входа и без
+    телефона. upstream CreateRoomList берёт 8 пар = 16 комнат и packing в v2
+    (`{"v":2,"rooms":[…]}`) в base64url; тот же список ждёт `--avito-url`.
+    Идентификаторы комнат — место встречи, а не ключ шифрования: в журнал и
+    аудит они не пишутся, как и адреса cups.online."""
+    ua = ("Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:155.0) "
+          "Gecko/20100101 Firefox/155.0")
+    # Clear a persisted 429 hold before creating rooms, otherwise the next
+    # dials sit in dialGate.wait() and the client sees an immediate disconnect.
+    gate = os.path.join(FLUX_DIR, "avito_gate")
+    for path in (gate, gate + "-rooms"):
+        try:
+            os.remove(path)
+        except FileNotFoundError:
+            pass
+        except OSError:
+            pass
+    ids = []
+    cookies = {}
+    for i in range(16):
+        try:
+            headers = {"User-Agent": ua, "Origin": "https://code.avito.ru"}
+            if cookies:
+                # All rooms must belong to one cookie session: Avito binds a
+                # room to the u-cookie of its create call, and the node joins
+                # every room with the single cookie string kept on disk.
+                headers["Cookie"] = "; ".join("%s=%s" % (k, v) for k, v in cookies.items())
+            req = urllib.request.Request("https://code.avito.ru/web/1/code/room",
+                                         data=b"", method="POST", headers=headers)
+            with urllib.request.urlopen(req, timeout=25) as r:
+                body = r.read(262144).decode("utf-8", "replace")
+                if not cookies:
+                    for hdr in (r.headers.get_all("Set-Cookie") or []):
+                        part = str(hdr).split(";", 1)[0].strip()
+                        if "=" in part:
+                            k, v = part.split("=", 1)
+                            if k.strip() in ("u", "v", "h_u"):
+                                cookies[k.strip()] = v.strip()
+            d = json.loads(body)
+            rid = str(((d.get("room") or {}) if isinstance(d, dict) else {}).get("id") or "")
+        except urllib.error.HTTPError as e:
+            if e.code in (429, 503):
+                raise RuntimeError("Avito ограничил выдачу комнат (Http %d) — попробуйте позже" % e.code)
+            raise RuntimeError("комната не выдана: HTTP %d" % e.code)
+        except Exception as e:
+            raise RuntimeError("комната не выдана: " + type(e).__name__)
+        if not rid:
+            raise RuntimeError("комната не выдана: Avito вернул пустой id")
+        ids.append(rid)
+        if i < 15:
+            time.sleep(0.3)
+    packed = base64.urlsafe_b64encode(
+        json.dumps({"v": 2, "rooms": ids}, separators=(",", ":")).encode()
+    ).decode().rstrip("=")
+    if cookies:
+        try:
+            _mkdir_private(FLUX_DIR)
+            path = os.path.join(FLUX_DIR, "avito_cookies.txt")
+            # OpenFlux treats a value containing dots as a path and parses it
+            # as Netscape cookies (7 tab-separated fields); a plain k=v line
+            # makes it pass the path itself as Cookie and Avito refuses rooms.
+            lines = ["# Netscape HTTP Cookie File"]
+            for k, v in cookies.items():
+                lines.append("#HttpOnly_.avito.ru\tTRUE\t/\tTRUE\t2147483647\t%s\t%s" % (k, v))
+            fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+            with os.fdopen(fd, "w", encoding="utf-8") as f:
+                f.write("\n".join(lines) + "\n")
+        except Exception as e:
+            raise RuntimeError("комнаты созданы, но cookie не сохранены: " + type(e).__name__)
+    _audit("flux_avito_rooms", ok=True, count=len(ids))
+    return {"url": packed, "count": len(ids)}
 
 
 def _flux_mint_room():
@@ -61435,6 +62777,29 @@ class H(http.server.BaseHTTPRequestHandler):
 
     def _do_GET(self):
         p = urllib.parse.urlparse(self.path).path
+        # REFERENCE STYLE: отдельный статический прототип, не трогает старые стили.
+        # Отдаётся только по явному пути /reference и его активам.
+        if p == "/reference" or p == "/reference/":
+            try:
+                with open(f"{BASE}/.design-repro/reference-mobile.html", "rb") as f:
+                    data = f.read()
+            except OSError:
+                return self._send(404, {"error": "reference style not installed"})
+            self._send(200, data, ctype="text/html; charset=utf-8")
+            return
+        if p.startswith("/reference/assets/"):
+            name = os.path.basename(p)
+            if name not in {"logo.png", "inter-0.ttf", "inter-1.ttf", "inter-2.ttf",
+                            "inter-3.ttf", "inter-4.ttf"}:
+                return self._send(404, {"error": "not found"})
+            try:
+                with open(f"{BASE}/.design-repro/assets/{name}", "rb") as f:
+                    data = f.read()
+            except OSError:
+                return self._send(404, {"error": "not found"})
+            ctype = "image/png" if name.endswith(".png") else "font/ttf"
+            self._send(200, data, ctype=ctype)
+            return
         g = _perm_gate(self, p, "GET")
         if g:
             return self._send(*g)
@@ -62169,6 +63534,7 @@ class H(http.server.BaseHTTPRequestHandler):
                 job = BOOT_JOBS.get(jid)
                 out = None if not job else {
                     "id": jid, "done": job["done"], "ok": job["ok"], "error": job["error"],
+                    "warn": job.get("warn") or "",
                     "steps": [dict(s) for s in job["steps"]]}
             if out is None:
                 return self._send(404, {"error": "задача не найдена (перезапуск панели?)"})
@@ -63404,7 +64770,8 @@ class H(http.server.BaseHTTPRequestHandler):
                 "token": "",
                 "token_set": bool(tok),
                 "token_fp": _bot_fp(tok) if tok else "",
-                "chat_ids": CFG_CACHE.get("bot_chat_ids", [])
+                "chat_ids": CFG_CACHE.get("bot_chat_ids", []),
+                "disabled": _bot_disabled()
             })
         if p == "/api/bot/delivery":
             # Только чтение: режим, адрес у Telegram, что висит в очереди. Кнопка
@@ -63705,7 +65072,7 @@ class H(http.server.BaseHTTPRequestHandler):
                 except Exception as e:
                     return self._send(400, {"error": str(e)[:280]})
             if p in ("/api/flux/start", "/api/flux/stop", "/api/flux/remove",
-                     "/api/flux/link", "/api/flux/room"):
+                     "/api/flux/link", "/api/flux/room", "/api/flux/room_avito"):
                 u = _auth_user(self)
                 if not u or not u["owner"]:
                     return self._send(403, {"error": "только владелец"})
@@ -63719,6 +65086,8 @@ class H(http.server.BaseHTTPRequestHandler):
                         return self._send(200, _flux_remove(wipe=bool(b.get("wipe"))))
                     if p == "/api/flux/room":
                         return self._send(200, _flux_mint_room())
+                    if p == "/api/flux/room_avito":
+                        return self._send(200, _flux_mint_avito_room())
                     return self._send(200, _flux_link())
                 except Exception as e:
                     return self._send(400, {"error": str(e)[:280]})
@@ -64243,6 +65612,13 @@ class H(http.server.BaseHTTPRequestHandler):
                     _audit_throttled("bot_webhook_unconfigured")
                 if not secret or not hmac.compare_digest(got.encode("utf-8"), secret.encode("utf-8")):
                     return self._send(403, {"error": "bad secret token"})
+                if _bot_disabled():
+                    # секрет угадан, но бота выключили словом хозяина: апдейт не
+                    # исполняется. HTTP 200 — иначе Telegram переотправлял бы его
+                    # сотнями на каждую команду. Отказ назван словом и здесь, и в
+                    # журнале панели, а не проглщен молча.
+                    _audit_throttled("bot_webhook_disabled")
+                    return self._send(200, {"ok": False, "description": _BOT_OFF_NOTE})
                 try:
                     b = self._body(_BOT_WEBHOOK_MAXB)
                     if not b:
@@ -64537,6 +65913,18 @@ class H(http.server.BaseHTTPRequestHandler):
                        if (n.get("host") or "").strip().lower() != host.lower()]
                 if len(out) == len(nodes):
                     return self._send(404, {"error": "нода не найдена"})
+                # #197: нода с обвязкой (имя/nginx/фронт) убирается ЗАДАЧЕЙ: запись,
+                # DNS-имя, строка мюкса, peer туннеля, сервер ноды. Старые ноды без
+                # новых полей идут прежним путём — байт в байт.
+                if node and b.get("cleanup", True) and (
+                        node.get("subdomain") or node.get("via_front") or node.get("opt_nginx")):
+                    jid = _boot_new_job({"host": host, "node": dict(node)},
+                                        steps=["Запись ноды", "Подключения клиентов",
+                                               "DNS-имя", "Мюкс бэка",
+                                               "Туннель бэка", "Сервер ноды"])
+                    threading.Thread(target=_node_cleanup_worker, args=(jid,), daemon=True).start()
+                    _audit("node_delete_start", host=host, cleanup=True)
+                    return self._send(200, {"ok": True, "cleanup_job": jid})
                 purge_note = None
                 if node and b.get("purge", True):
                     pok, pmsg = _node_agent_purge(node)
@@ -64582,10 +65970,16 @@ class H(http.server.BaseHTTPRequestHandler):
                                for j in BOOT_JOBS.values())
                 if busy:
                     return self._send(400, {"error": "для этого адреса подключение уже идёт"})
+                # --- опции укладки (#197): всё по чекбоксам, без них — прежний путь
+                opts, sub, steps, oerr = _node_boot_opts_check(b, host)
+                if oerr:
+                    return self._send(400, {"error": oerr})
                 jid = _boot_new_job({"host": host, "ssh_port": sport, "user": user,
-                                     "password": password, "name": name, "sni": sni})
+                                     "password": password, "name": name, "sni": sni,
+                                     "subdomain": sub, "opts": opts}, steps=steps)
                 threading.Thread(target=_node_bootstrap_worker, args=(jid,), daemon=True).start()
-                _audit("node_bootstrap_start", host=host, user=user)
+                _audit("node_bootstrap_start", host=host, user=user,
+                       subdomain=sub, opts=",".join(k for k, v in opts.items() if v))
                 return self._send(200, {"id": jid})
             if p == "/api/subs/import":
                 if not _authed(self):
@@ -66717,7 +68111,8 @@ class H(http.server.BaseHTTPRequestHandler):
                         "token": "",
                         "token_set": bool(tok),
                         "token_fp": _bot_fp(tok) if tok else "",
-                        "chat_ids": CFG_CACHE.get("bot_chat_ids", [])
+                        "chat_ids": CFG_CACHE.get("bot_chat_ids", []),
+                        "disabled": _bot_disabled()
                     })
                 if self.command == "POST":
                     b = self._body() or {}
@@ -66729,9 +68124,18 @@ class H(http.server.BaseHTTPRequestHandler):
                         chat_ids = [str(x).strip() for x in chat_ids_raw if str(x).strip()]
                     else:
                         chat_ids = []
+                    # Новый токен — ДРУГОЙ бот, а не тот, которого глушили щелчком.
+                    # Оставлять выключатель на нём значило бы «молчит свежий бот,
+                    # которого хозяин только что завёл», и причину пришлось бы
+                    # искать в конфиге. Сбрасываем и говорим об этом в ответе.
+                    unmuted = bool(token and _bot_disabled()
+                                   and token != CFG_CACHE.get("bot_token", ""))
                     if token:
                         CFG_CACHE["bot_token"] = token
                     CFG_CACHE["bot_chat_ids"] = chat_ids
+                    if unmuted:
+                        CFG_CACHE.pop("bot_disabled", None)
+                        CFG_CACHE.pop("bot_disabled_label", None)
                     _cfg_save()
                     # Событие, а не значения: «кто поменял токен бота» до этой правки
                     # восстанавливалось только по mtime config.json, а ручка лежит на
@@ -66739,14 +68143,49 @@ class H(http.server.BaseHTTPRequestHandler):
                     _audit("bot_config_updated",
                            token_changed=bool(token),
                            token_fp=_bot_fp(str(CFG_CACHE.get("bot_token") or "")),
-                           chats=len(chat_ids))
-                    return self._send(200, {"ok": True})
+                           chats=len(chat_ids),
+                           disabled=_bot_disabled(), unmuted=unmuted)
+                    return self._send(200, {"ok": True, "unmuted": unmuted})
+
+            if p == "/api/bot/switch":
+                # Выключатель словом хозяина: «включить» было (токен, вебхум,
+                # возврат к опросу), а «выключить» не было вовсе — приходилось
+                # вклеивать токен заново. Секреты при этом НЕ трогаются.
+                if not _authed(self): return self._send(401, {"error": "unauthorized"})
+                b = self._body() or {}
+                want_on = b.get("on")
+                if not isinstance(want_on, bool):
+                    return self._send(400, {"error": "нужно {on: true|false}"})
+                now_off = CFG_CACHE.get("bot_disabled") is True
+                if want_on == (not now_off):
+                    # тот же щелчок второй раз — второй записи в журнале не нужно
+                    return self._send(200, {"ok": True, "disabled": now_off,
+                                             "changed": False})
+                if want_on:
+                    CFG_CACHE.pop("bot_disabled", None)
+                    CFG_CACHE.pop("bot_disabled_label", None)
+                else:
+                    CFG_CACHE["bot_disabled"] = True
+                    # Метка, КАКОГО именно бота глушат: она попадёт в карточку,
+                    # чтобы «выключен» относился к тому боту, а не к следующему.
+                    CFG_CACHE["bot_disabled_label"] = _bot_fp(
+                        str(CFG_CACHE.get("bot_token") or "")) or ""
+                _cfg_save()
+                _audit("bot_switch", on=want_on,
+                       token_fp=_bot_fp(str(CFG_CACHE.get("bot_token") or "")),
+                       off_letters=_bot_off_count())
+                return self._send(200, {"ok": True, "disabled": not want_on,
+                                         "changed": True})
 
             if p == "/api/bot/test":
                 if not _authed(self): return self._send(401, {"error": "unauthorized"})
                 token = CFG_CACHE.get("bot_token", "")
                 if not token:
                     return self._send(400, {"error": "бот не настроен"})
+                if _bot_disabled():
+                    # карточка обещает, что выключенный бот не трогает Telegram
+                    # НИЧЕМ; проверка токена звонком это обещание бы ломала
+                    return self._send(400, {"error": _BOT_OFF_NOTE + " — сначала включи"})
                 try:
                     url = f"https://api.telegram.org/bot{token}/getMe"
                     with urllib.request.urlopen(url, timeout=10) as resp:
@@ -66763,6 +68202,12 @@ class H(http.server.BaseHTTPRequestHandler):
                 token = CFG_CACHE.get("bot_token", "")
                 if not token:
                     return self._send(400, {"error": "бот не настроен"})
+                if _bot_disabled():
+                    # зарегистрировать вебхум у выключенного бота — значит получить
+                    # «доставка есть» там, где дверь отвечает отказом словом. Сначала
+                    # включение. Снимать вебхум (`delete_webhook`) можно и молча:
+                    # он доставку убирает, а не обещает.
+                    return self._send(400, {"error": _BOT_OFF_NOTE + " — сначала включи"})
                 url = _field(b, 'url').strip() or _bot_webhook_default_url()
                 if not url:
                     # Без домена «адрес по умолчанию» превращался в
@@ -67334,6 +68779,31 @@ class H(http.server.BaseHTTPRequestHandler):
                 try:
                     res = _fix_disable()
                     _audit("fix_zapret", on=False)
+                    return self._send(200, res)
+                except Exception as e:
+                    return self._send(400, {"error": str(e)})
+            if p == "/api/fix/profile":
+                if not _authed(self): return self._send(401, {"error": "unauthorized"})
+                b = self._body()
+                prof = b.get("profile")
+                if not isinstance(prof, str) or not prof.strip():
+                    return self._send(400, {"error": "не указан профиль Zapret2"})
+                prof = prof.strip()
+                try:
+                    res = _fix_set_profile(prof)
+                    _audit("fix_zapret_profile", profile=prof)
+                    return self._send(200, res)
+                except Exception as e:
+                    return self._send(400, {"error": str(e)})
+            if p == "/api/fix/smart":
+                if not _authed(self): return self._send(401, {"error": "unauthorized"})
+                b = self._body()
+                on = b.get("on")
+                if not isinstance(on, bool):
+                    return self._send(400, {"error": "поле on должно быть true или false"})
+                try:
+                    res = _fix_smart_set(on)
+                    _audit("fix_smart", on=on)
                     return self._send(200, res)
                 except Exception as e:
                     return self._send(400, {"error": str(e)})
@@ -68266,6 +69736,15 @@ if __name__ == "__main__":
             sys.exit(0)
         except Exception as e:
             print("dns01-hook: " + str(e), file=sys.stderr)
+            sys.exit(1)
+    if "--node-cert-push" in sys.argv:
+        # deploy-hook продления серта ноды (#197): certbot renew зовёт сам
+        try:
+            i = sys.argv.index("--node-cert-push")
+            _node_cert_push_main(sys.argv[i + 1] if i + 1 < len(sys.argv) else "")
+            sys.exit(0)
+        except Exception as e:
+            print("node-cert-push: " + str(e), file=sys.stderr)
             sys.exit(1)
     if "--migrate-apply" in sys.argv:
         try:
