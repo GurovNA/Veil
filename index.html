@@ -571,8 +571,8 @@ body.ui-newstyle .msg:empty{display:none}
    навигация и строка состояния) на экране входа рисовать нечем: навигация ведёт
    в разделы, которых без доступа нет, а строка успевала пожаловаться
    «Не удалось загрузить статус: unauthorized» там, где отказа и быть не может */
-body.ui-newstyle.needlogin .ns-bar,
-body.ui-newstyle.needlogin #uiBar{display:none}
+body.needlogin .ns-bar,
+body.needlogin #uiBar{display:none}
 /* — таблицы, чипы, строки — */
 /* — модалка: одна анимация, одна маска, один радиус — */
 body.ui-newstyle .dialog{background:var(--m-surf);border:1px solid var(--m-line-2);
@@ -16077,6 +16077,7 @@ body.uiStatOn{padding-bottom:34px}
   body.ui-new.uiStatOn{padding-bottom:84px}
 }
 @media(prefers-reduced-motion:reduce){#uiBar.run #uiBarLed{animation:none}}
+body.needlogin.uiStatOn{padding-bottom:0}
 </style>
 <div id=uiBar>
   <div id=uiBarList></div>

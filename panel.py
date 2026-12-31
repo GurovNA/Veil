@@ -30,7 +30,24 @@ TOKEN_FILE = f"{BASE}/github.token"
 TELEMT_API = "http://127.0.0.1:9091"
 TELEMT_CONF = "/etc/telemt/telemt.toml"
 REPO = "GurovNA/Veil"
-VERSION = "2.17.205"
+VERSION = "2.17.208"
+# 2.17.208 (слово хозяина «Сделай, но не меняй мои режимы»). Пять правок WARP:
+#        самопроверка TikTok судит свой тумблер, а не общее желание звена;
+#        смена аккаунта TikTok сверяет ключ и пересобирает связь начисто;
+#        выключение Gemini сохраняет mode=off и чистит поля источника на диске;
+#        покрытие Gemini в режиме своего адреса считается по таблице 208;
+#        выключение YouTube/игры убирает осиротевшие звенья и старые поля.
+# 2.17.207 (слово хозяина «прочитал весь код панели и проверил, все правильно,
+#        нет ли ошибок и поправил»). Полный аудит panel.py и index.html:
+#        в уведомлении автобана sshd не хватало числа провалов (TypeError
+#        глотался except, и сообщение не уходило никогда); _mux_sync_link_host
+#        сбрасывает устаревший dns_ok и сохраняет состояние; 35 открытых файлов
+#        переведены на контекстные менеджеры — утечка файловых дескрипторов.
+# 2.17.206 (слово хозяина «Надо на окне входа в панель убрать строку состояния»).
+#        Полоса #uiBar («строка состояния нажатий») пряталась только под стилем
+#        newstyle; в ходовом ui-new (и classic) она оставалась видна на экране
+#        входа. Теперь body.needlogin скрывает и полосу, и нижнюю навигацию во
+#        всех стилях, а лишний отступ под спрятанную полосу снят.
 # 2.17.205 (слово хозяина «Надо еще добавить выбор конфигураций для zapret2 как у него»).
 #        Панельный блок Fix переведён на MTProxyL 1.9.9+: выбор профилей Zapret2
 #        v3.1/v6/v5/v4/v3/v2/v1, запуск/остановка и Smart Limiter December 2026
@@ -4645,14 +4662,16 @@ def _save_sessions():
 
 def _load_sessions():
     try:
-        d = json.load(open(SESSIONS_FILE)) or {}
+        with open(SESSIONS_FILE) as _fh:
+            d = json.load(_fh) or {}
         now = time.time()
         keep = {k: v for k, v in d.items() if isinstance(v, (int, float)) and v > now}
         SESSIONS.update(keep)
     except Exception:
         pass
     try:
-        m = json.load(open(SESSIONS_META_FILE)) or {}
+        with open(SESSIONS_META_FILE) as _fh:
+            m = json.load(_fh) or {}
         if isinstance(m, dict):
             SESSIONS_META.update(m)
     except Exception:
@@ -4944,7 +4963,8 @@ _TZ_PRESET = [
 def _load_audit():
     global AUDIT
     try:
-        d = json.load(open(AUDIT_FILE)) or []
+        with open(AUDIT_FILE) as _fh:
+            d = json.load(_fh) or []
         if isinstance(d, list):
             AUDIT = d[-AUDIT_LIMIT:]
     except Exception:
@@ -5317,14 +5337,16 @@ def _subdev_load():
     global _SUBDEV, _SUBPREF
     if _SUBDEV is None:
         try:
-            d = json.load(open(_SUBDEV_FILE))
+            with open(_SUBDEV_FILE) as _fh:
+                d = json.load(_fh)
             _SUBDEV = d if isinstance(d, dict) else {}
         except Exception:
             _SUBDEV = {}
         _subdev_fixup()
     if _SUBPREF is None:
         try:
-            d = json.load(open(_SUBPREF_FILE))
+            with open(_SUBPREF_FILE) as _fh:
+                d = json.load(_fh)
             _SUBPREF = d if isinstance(d, dict) else {}
         except Exception:
             _SUBPREF = {}
@@ -6251,7 +6273,8 @@ def _kernel_inbound_owner(port):
     ifaces = []
     for f in (WG_CONF, AWG_CONF, HOP_TUN_CONF):
         try:
-            text = open(f, encoding="utf-8", errors="ignore").read()
+            with open(f, encoding="utf-8", errors="ignore") as _fh:
+                text = _fh.read()
         except Exception:
             continue
         m = re.search(r"(?mi)^\s*ListenPort\s*=\s*(\d+)", text)
@@ -20308,7 +20331,8 @@ def _node_bootstrap_worker(jid):
                 return fail(0, etxt[:200])
             # ssh-copy-id в OpenSSH 10.2 сломан (литерал ~ в `mktemp`) — ставим ключ напрямую
             try:
-                pubtxt = open(pubkey).read().strip()
+                with open(pubkey) as _fh:
+                    pubtxt = _fh.read().strip()
             except Exception:
                 pubtxt = ""
             pubtxt = pubtxt.replace("'", "'\\''")
@@ -21729,7 +21753,8 @@ def _tg_sni_classes():
     """Имя -> служба по ЖИВОЙ развилке бэка, а не по догадке: цель `default`
     задаёт веб-порт, имена mp/tg — MTProto, прочие — VPN. `(карта, веб-порт)`."""
     try:
-        txt = open(_NG_STREAM_INC, encoding="utf-8").read()
+        with open(_NG_STREAM_INC, encoding="utf-8") as _fh:
+            txt = _fh.read()
     except Exception:
         return {}, ""
     m = re.search(r"map\s+\$ssl_preread_server_name\s+\$\w+\s*\{(.*?)\}", txt, re.S)
@@ -21760,7 +21785,8 @@ def _tg_sni_load():
     """Карта служб с прошлого раза: без неё рестарт панели оставил бы долгие
     соединения безымянными до их первого переподключения."""
     try:
-        d = json.load(open(_TG_SNI_MAP, encoding="utf-8"))
+        with open(_TG_SNI_MAP, encoding="utf-8") as _fh:
+            d = json.load(_fh)
     except Exception:
         return
     if isinstance(d, dict):
@@ -22436,7 +22462,8 @@ def _mp_v6_listener_up():
     if not port:
         return True
     try:
-        text = open(_NG_STREAM_INC, encoding="utf-8").read()
+        with open(_NG_STREAM_INC, encoding="utf-8") as _fh:
+            text = _fh.read()
     except Exception:
         return False
     v6 = {int(m) for m in re.findall(r"listen\s+\[::\]:(\d+)", text)}
@@ -24102,10 +24129,19 @@ def _tw_sync(nets, reg, tbl=None, dev=None, prio_base=None,
     return ""
 
 
-def _tw_link_ready(nets, tbl=None, dev=None):
+def _tw_pubkey(priv):
+    """Публичный ключ аккаунта по приватному — только трубой, как в `_tw_register`."""
+    if not priv:
+        return ""
+    rc, out, _ = _tw_cmd("wg", "pubkey", input=str(priv) + "\n")
+    return out if rc == 0 else ""
+
+
+def _tw_link_ready(nets, tbl=None, dev=None, reg=None):
     """Поднято ли звено НА САНОМ ДЕЛЕ: интерфейс вверх, ключ стоит, пиру известен адрес
     облака, маршруты ведут в него. Тот же контракт, что у `_mr_link_ready`: полуразобранное
-    звено после отказа `wg set` поднимать как готовое нельзя."""
+    звено после отказа `wg set` поднимать как готовое нельзя. С `reg` сверяем и ключ
+    интерфейса с аккаунтом: после ручной смены старый ключ/пир не считается готовым."""
     tbl = _TW_TBL if tbl is None else tbl
     dev = _TW_IF if dev is None else dev
     rc, out, _ = _tw_cmd("ip", "-o", "link", "show", dev)
@@ -24114,8 +24150,13 @@ def _tw_link_ready(nets, tbl=None, dev=None):
     if "UP" not in out.partition("<")[2].partition(">")[0].split(","):
         return False
     rc, out, _ = _tw_cmd("wg", "show", dev, "public-key")
-    if rc != 0 or out.strip() in ("", "(none)"):
+    out = out.strip()
+    if rc != 0 or out in ("", "(none)"):
         return False
+    if reg:
+        want = _tw_pubkey(reg.get("private_key"))
+        if want and out != want:
+            return False
     rc, out, _ = _tw_cmd("wg", "show", dev, "endpoints")
     if rc != 0 or not out.strip() or "(none)" in out:
         return False
@@ -24335,7 +24376,7 @@ def _tw_probe(force=False):
         ed = (ed + "; " if ed else "") + why
     rt = ""
     et = ""
-    if st.get("up") and _tw_link_ready(nets):
+    if st.get("up") and _tw_link_ready(nets, reg=_tw_registered()):
         if _tw_covered_ip([tgt], nets):
             rt, et = _tw_region(tgt, False)
         else:
@@ -24580,7 +24621,11 @@ def _tw_tick():
             nets.append(pnet)
     rc, _, _ = _tw_cmd("ip", "link", "show", _TW_IF)
     age = _tw_handshake_age()
-    rebuilt = (rc != 0 or not _tw_link_ready(nets))
+    rebuilt = (rc != 0 or not _tw_link_ready(nets, reg=reg))
+    if rebuilt and rc == 0:
+        # старый ключ или чужой пир на живой связи: `wg set` не снимает прежнего
+        # пира, поэтому после смены аккаунта связь собираем начисто
+        _tw_cmd("ip", "link", "del", _TW_IF)
     if rebuilt:
         err = _tw_link_up(reg, nets, full=tik)
         age = _tw_handshake_age()
@@ -24630,9 +24675,11 @@ def _tw_view():
     rc, _, _ = _tw_cmd("ip", "link", "show", _TW_IF)
     nets = list(st.get("nets") or [])
     pat = float(st.get("probe_at") or 0)
+    reg = _tw_registered()
     return {"want": _tw_want(), "tiktok_want": _tw_tiktok_on(),
-            "account": bool(_tw_registered()),
-            "link": rc == 0, "ready": _tw_link_ready(nets), "up": bool(st.get("up")),
+            "account": bool(reg),
+            "link": rc == 0, "ready": _tw_link_ready(nets, reg=reg),
+            "up": bool(st.get("up")),
             "count": int(st.get("count") or 0), "nets": nets,
             "tiktok_on": bool(CFG_CACHE.get("tiktok_warp")),
             "variant": int((_tv_doc() or {}).get("active") or 0),
@@ -25402,13 +25449,27 @@ def _yw_tick():
         return
     st = _load(_YW_STATE, {}) or {}
     if not _yw_want():
-        if st.get("enabled") or st.get("up"):
+        rc, _, _ = _tw_cmd("ip", "link", "show", _YW_IF)
+        orphan = bool(rc == 0 or _yw_rules() or
+                      _tw_bypass_present(_YW_BYPASS_MARK))
+        if orphan:
             _yw_flush_rules()
             _tw_bypass_del(_YW_BYPASS_MARK)
             _tw_cmd("ip", "link", "del", _YW_IF)
+        dirty = bool(orphan or st.get("enabled") or st.get("up") or
+                     st.get("count") or st.get("nets") or st.get("error") or
+                     _YW_ERR or st.get("tunnel_v4") or
+                     st.get("handshake_age") is not None or
+                     st.get("region_direct") or st.get("region_tunnel") or
+                     st.get("probe_ip") or st.get("probe_at") or
+                     st.get("probe_error"))
+        if dirty:
             _YW_ERR = ""
             st.update({"enabled": False, "up": False, "count": 0, "nets": [],
-                       "handshake_age": None, "error": "", "ts": _now_iso()})
+                       "handshake_age": None, "error": "", "tunnel_v4": "",
+                       "region_direct": None, "region_tunnel": None,
+                       "probe_ip": None, "probe_at": None, "probe_error": "",
+                       "ts": _now_iso()})
             _save(_YW_STATE, st, 0o600)
         return
     reg = _yw_registered()
@@ -25902,13 +25963,35 @@ def _gm_tick():
         return
     st = _load(_GM_STATE, {}) or {}
     if not _gm_want():
-        if st.get("enabled") or st.get("up"):
+        rc, _, _ = _tw_cmd("ip", "link", "show", _GM_IF)
+        orphan = bool(rc == 0 or _gm_rules() or
+                      _tw_bypass_present(_GM_BYPASS_MARK))
+        if orphan:
             _gm_flush_rules()
             _tw_bypass_del(_GM_BYPASS_MARK)
             _tw_cmd("ip", "link", "del", _GM_IF)
+        dirty = bool(orphan or st.get("enabled") or st.get("up") or
+                     st.get("count") or st.get("nets") or st.get("error") or
+                     _GM_ERR or st.get("tunnel_v4") or
+                     st.get("handshake_age") is not None or
+                     st.get("feeds_direct") or st.get("region_direct") or
+                     st.get("as_direct") or st.get("holder_direct") or
+                     st.get("addr_direct") or st.get("region_tunnel") or
+                     st.get("as_tunnel") or st.get("holder_tunnel") or
+                     st.get("addr_tunnel") or st.get("probe_ip") or
+                     st.get("feed_ip") or st.get("probe_at") or
+                     st.get("probe_error") or st.get("loop"))
+        if dirty:
             _GM_ERR = ""
             st.update({"enabled": False, "up": False, "count": 0, "nets": [],
-                       "handshake_age": None, "error": "", "ts": _now_iso()})
+                       "handshake_age": None, "error": "", "tunnel_v4": "",
+                       "feeds_direct": [], "region_direct": None,
+                       "as_direct": None, "holder_direct": None,
+                       "addr_direct": None, "region_tunnel": None,
+                       "as_tunnel": None, "holder_tunnel": None,
+                       "addr_tunnel": None, "probe_ip": None, "feed_ip": None,
+                       "probe_at": None, "probe_error": "", "loop": {},
+                       "ts": _now_iso()})
             _save(_GM_STATE, st, 0o600)
         return
     reg = None
@@ -27106,7 +27189,6 @@ def _gd_probe(force=False):
     ap = _gd_applied(force=True)
     nets = [n for _, n in _tw_rules(_YW_TBL)]
     pool = _gd_pool()
-    cov = len([ip for ip in pool if _tw_covered_ip([ip], nets)])
     tgt = _tw_covered_ip(pool, nets) or (pool[0] if pool else "")
     rs, errs = "", []
     if tgt:
@@ -27148,15 +27230,18 @@ def _gd_probe(force=False):
     # #714: в режиме своего адреса успех один — таблица `208`. `main` там не успех:
     # его выход российский, и приложение отвечает плашкой по стране.
     ok = {"main", _GD_TBL} if mode != "src" else {_GD_SRC_TBL}
+    cov = 0
     esc = 0
     shared = 0
     for ip in pool:
         t = _gd_escape(ip, mark=_GD_BYPASS_MARK)
-        if t and t not in ok:
+        if t and t in ok:
+            cov += 1
+        elif t and t not in ok:
             esc += 1
         if _gd_escape(ip) not in ok:
             shared += 1
-    if cov and tbl and tbl not in ok:
+    if tbl and tbl not in ok:
         errs.append("адрес `Gemini` всё ещё идёт через таблицу %s" % tbl)
     if esc:
         if mode == "src":
@@ -27282,8 +27367,10 @@ def _gd_tick():
         _tw_bypass_del(_GD_BYPASS_MARK)
         _tw_bypass_del(_GD_BYPASS_MARK, tbl=_GD_TBL)
         _gs_tick([], [])
-        st.update({"mode": "off", "src": None, "src_cc": None,
-                   "src_at": None, "src_note": None})
+        _GD_ERR = ""
+        st.update({"enabled": False, "mode": "off", "src": None, "src_cc": None,
+                   "src_at": None, "src_note": None, "error": ""})
+        _save(_GD_STATE, st, 0o600)
         _gd_reapply(st, "", _gd_applied())
         return
     pool4, pool6 = _gd_pool(), _gd_pool6()
@@ -28588,7 +28675,7 @@ def _tg_mp_selftest(force=False, out=None):
         # Россию, фиксом не является.
         tv = _tw_view()
         rt = str(tv.get("region_tunnel") or "")
-        if not tv["want"]:
+        if not tv.get("tiktok_want"):
             add("tiktok_warp", "TikTok через WARP: узел виден заграницей", True,
                 "выключен — TikTok видит сервер как есть", warn=True)
         elif tv["up"] and tv["ready"] and rt and rt != "RU":
@@ -28695,7 +28782,6 @@ def _tg_mp_selftest(force=False, out=None):
         elif gp == "ok":
             esc = gv.get("esc") or 0
             pool = gv.get("pool") or 0
-            cov = gv.get("covered") or 0
             if gv.get("mode") == "link":
                 via = "через звено %s" % gv.get("via")
             elif gv.get("mode") == "src":
@@ -28707,7 +28793,7 @@ def _tg_mp_selftest(force=False, out=None):
             if esc == 0:
                 msg = "ни один из %s адресов Gemini не идёт через окно; %s страница Gemini пускает" % (pool, via)
             else:
-                msg = "%s из %s адресов Gemini ядро всё ещё несёт через окно (сеткой %s) — %s страница Gemini пускает" % (esc, pool, cov, via)
+                msg = "%s из %s адресов Gemini ядро всё ещё несёт через окно — %s страница Gemini пускает" % (esc, pool, via)
             add("gemini_direct", "Gemini в обход окна YouTube", True, msg)
         elif gp == "blocked":
             via = gv.get("via") or "?"
@@ -29001,8 +29087,9 @@ def _ssh_effective_ports():
     for path in ["/etc/ssh/sshd_config"] + sorted(
             _glob.glob("/etc/ssh/sshd_config.d/*.conf")):
         try:
-            for m in re.finditer(r"(?m)^\s*Port\s+(\d+)\b", open(path, encoding="utf-8",
-                                                                 errors="replace").read()):
+            with open(path, encoding="utf-8", errors="replace") as _fh:
+                txt = _fh.read()
+            for m in re.finditer(r"(?m)^\s*Port\s+(\d+)\b", txt):
                 ports.append(int(m.group(1)))
         except Exception:
             continue
@@ -29051,7 +29138,8 @@ def _ssh_port_status():
     nft = ""
     try:
         if os.path.exists(_VEIL_SSH_NFT):
-            nft = open(_VEIL_SSH_NFT, encoding="utf-8", errors="replace").read()
+            with open(_VEIL_SSH_NFT, encoding="utf-8", errors="replace") as _fh:
+                nft = _fh.read()
     except Exception:
         nft = ""
     guarded = [p for p in ports if re.search(r"\bdport\s+(?:%s\b|\{[^}]*\b%s\b)" % (p, p), nft)]
@@ -29127,7 +29215,8 @@ def _ssh_port_set(new_port, confirm=False, user=None):
         # 1) переходный гард: следит ОБА порта, чтобы проверка нового не упёрлась в лимит/дроп
         if has_guard:
             try:
-                nft_txt = open(_VEIL_SSH_NFT, encoding="utf-8").read()
+                with open(_VEIL_SSH_NFT, encoding="utf-8") as _fh:
+                    nft_txt = _fh.read()
                 _conf_write(_VEIL_SSH_NFT, _ssh_nft_set_ports(nft_txt, sorted({old, new_port})))
                 _ssh_guard_apply()
             except Exception as e:
@@ -29165,7 +29254,8 @@ def _ssh_port_set(new_port, confirm=False, user=None):
         if t.returncode != 0:
             raise RuntimeError("sshd -t после кут-овера: %s" % ((t.stderr or t.stdout).strip()[:160]))
         if has_guard:
-            nft_txt = open(_VEIL_SSH_NFT, encoding="utf-8").read()
+            with open(_VEIL_SSH_NFT, encoding="utf-8") as _fh:
+                nft_txt = _fh.read()
             _conf_write(_VEIL_SSH_NFT, _ssh_nft_set_ports(nft_txt, [new_port]))
             _ssh_guard_apply()
         _reload_ssh()
@@ -30855,8 +30945,10 @@ def _front_site_write(root=None):
     os.makedirs(root, exist_ok=True)
     p = root + "/index.html"
     try:
-        if os.path.exists(p) and open(p, encoding="utf-8").read() == _FRONT_SITE_HTML:
-            return
+        if os.path.exists(p):
+            with open(p, encoding="utf-8") as _fh:
+                if _fh.read() == _FRONT_SITE_HTML:
+                    return
     except Exception:
         pass
     _conf_write(p, _FRONT_SITE_HTML)
@@ -31016,8 +31108,9 @@ def _front_nginx_apply(domain, cert, key):
             "}\n")
     if os.path.exists(_NG_FRONT_CONF):
         try:
-            if open(_NG_FRONT_CONF, encoding="utf-8").read() == conf:
-                return
+            with open(_NG_FRONT_CONF, encoding="utf-8") as _fh:
+                if _fh.read() == conf:
+                    return
         except Exception:
             pass
     _conf_write(_NG_FRONT_CONF, conf)
@@ -33167,8 +33260,9 @@ def _mux_reject_listens(web_port):
         if not nm.endswith(".conf"):
             continue
         try:
-            txt = open(os.path.join(_NG_CONF_DIR, nm), encoding="utf-8",
-                       errors="replace").read()
+            with open(os.path.join(_NG_CONF_DIR, nm), encoding="utf-8",
+                      errors="replace") as _fh:
+                txt = _fh.read()
         except Exception:
             continue
         for m in rx.finditer(txt):
@@ -33292,7 +33386,8 @@ def _apt_install_pkgs(pkgs):
 def _nginx_org_codename():
     """Кодовое имя Ubuntu для репозитория nginx.org; "" — не Ubuntu."""
     try:
-        txt = open("/etc/os-release").read()
+        with open("/etc/os-release") as _fh:
+            txt = _fh.read()
     except Exception:
         return ""
     flat = txt.replace('"', '')
@@ -33325,7 +33420,8 @@ def _nginx_org_patched_candidate():
             os.chmod(keyring, 0o644)
         line = "deb [signed-by=%s] https://nginx.org/packages/ubuntu %s nginx\n" % (keyring, cn)
         try:
-            cur = open(listf).read()
+            with open(listf) as _fh:
+                cur = _fh.read()
         except Exception:
             cur = ""
         if cur != line:
@@ -33604,7 +33700,8 @@ def _mux_mask_recert():
                                (_NG_SELFSNI_MASK, self_crt, self_key),
                                (_NG_MUX_DEFAULT, self_crt, self_key)):
         try:
-            txt = open(path, encoding="utf-8").read()
+            with open(path, encoding="utf-8") as _fh:
+                txt = _fh.read()
         except Exception:
             continue
         if old_c not in txt and old_k not in txt:
@@ -35875,8 +35972,10 @@ def _rev_front_sh(hop, fam=None):
         except Exception as e:
             return "", "лист ноги не сгенерирован: %s" % str(e)[:120]
     try:
-        crt = base64.b64encode(open(p["crt"], "rb").read()).decode()
-        key = base64.b64encode(open(p["key"], "rb").read()).decode()
+        with open(p["crt"], "rb") as _fh:
+            crt = base64.b64encode(_fh.read()).decode()
+        with open(p["key"], "rb") as _fh:
+            key = base64.b64encode(_fh.read()).decode()
     except Exception as e:
         return "", "пара листа ноги не читается: %s" % str(e)[:120]
     conf = base64.b64encode((json.dumps(_rev_portal_json(hop, fam), indent=1,
@@ -36584,8 +36683,9 @@ def _hop_port_squatters(port):
             if stem in (HOP_TUN_IF, HOP_TUN_IF.replace("sbx-", "")):
                 continue
             try:
-                text = open(os.path.join(d, n), encoding="utf-8",
-                            errors="ignore").read()
+                with open(os.path.join(d, n), encoding="utf-8",
+                          errors="ignore") as _fh:
+                    text = _fh.read()
             except Exception:
                 continue
             m = re.search(r"(?mi)^\s*ListenPort\s*=\s*(\d+)", text)
@@ -37476,7 +37576,8 @@ def _hop_ssh_worker(jid):
                     etxt = "SSH отклонил логин/пароль"
                 return fail(0, etxt[:200])
             try:
-                pubtxt = open(pubkey).read().strip().replace("'", "'\\''")
+                with open(pubkey) as _fh:
+                    pubtxt = _fh.read().strip().replace("'", "'\\''")
             except Exception:
                 pubtxt = ""
             if not pubtxt:
@@ -45253,7 +45354,8 @@ def _mux_relocate_fronts(web_port):
         if path == _NG_MUX_REJECT:   # #536: генерируемое молчание не фронт, его листнер вечен
             continue
         try:
-            txt = open(path).read()
+            with open(path) as _fh:
+                txt = _fh.read()
         except Exception:
             continue
         new = re.sub(r"(?m)^(\s*listen\s+)443(\s+ssl\b)", r"\g<1>%d\g<2>" % web_port, txt)
@@ -45282,7 +45384,8 @@ def _mux_front_on_port(port):
         if os.path.abspath(path) == os.path.abspath(_NG_MUX_REJECT):
             continue
         try:
-            txt = open(path, encoding="utf-8", errors="replace").read()
+            with open(path, encoding="utf-8", errors="replace") as _fh:
+                txt = _fh.read()
         except Exception:
             continue
         if needle.search(txt):
@@ -45503,7 +45606,8 @@ def _mux_apply(vpn_domain=None, tg_domain=None, confirm=False, force=False, prot
                                  panel_port=int(CFG_CACHE.get("panel_port") or 0))
                                  )
     # подключаем stream-вставку в nginx.conf (топ-левел); load_module — только если модуль не грузится сам
-    main = open(_NG_MAIN_BAK).read()
+    with open(_NG_MAIN_BAK) as _fh:
+        main = _fh.read()
     changed = False
     if mod_directive and mod_directive not in main:
         main = mod_directive + "\n" + main
@@ -45935,23 +46039,28 @@ def _mux_sync_link_host():
                 if vpn else []
         st = _load(STATE, {}) or {}
         changed = 0
-        pending = False
+        state_dirty = False
         for e in entries:
             dom = (e.get("domain") or "").strip().lower()
             proto = e.get("proto")
             if not dom or not proto:
                 continue
             if not (_resolve_ips(dom) & ours):
-                pending = True
+                if e.get("dns_ok") is not False:
+                    e["dns_ok"] = False
+                    state_dirty = True
                 continue
             ib = (st.get("inbounds") or {}).get(proto)
             if isinstance(ib, dict) and ib.get("_mux_enabled") and ib.get("_mux_link_host") != dom:
                 ib["_mux_link_host"] = dom
                 changed += 1
-            e["dns_ok"] = True
-        all_ready = entries and all(bool(e.get("dns_ok")) for e in entries)
-        if changed or all_ready != bool(ms.get("link_host_ready")):
-            _save(STATE, st)
+            if e.get("dns_ok") is not True:
+                e["dns_ok"] = True
+                state_dirty = True
+        all_ready = bool(entries) and all(bool(e.get("dns_ok")) for e in entries)
+        if changed or state_dirty or all_ready != bool(ms.get("link_host_ready")):
+            if changed:
+                _save(STATE, st)
             _save(_MUX_STATE, dict(ms, entries=entries, link_host_ready=all_ready,
                                    ts=_now_iso()), 0o600)
             _audit("mux_link_host_sync", inbounds=changed, ready=all_ready)
@@ -46003,8 +46112,10 @@ def _mux_nginx_restore(snap):
                 pass
             continue
         try:
-            if os.path.exists(p) and open(p, encoding="utf-8").read() == txt:
-                continue
+            if os.path.exists(p):
+                with open(p, encoding="utf-8") as _fh:
+                    if _fh.read() == txt:
+                        continue
             _conf_write(p, txt)
         except Exception:
             pass
@@ -46067,7 +46178,8 @@ def _revert_nginx_files(web_held, snap=None):
 
 def _proc_unit(pid):
     try:
-        c = open("/proc/%d/cgroup" % int(pid)).read()
+        with open("/proc/%d/cgroup" % int(pid)) as _fh:
+            c = _fh.read()
     except Exception:
         return ""
     m = re.search(r"/([^/]+\.service)", c)
@@ -46574,7 +46686,8 @@ def _bans_snapshot():
 def _bans_load():
     global BANS
     try:
-        d = json.load(open(BANS_FILE)) or {}
+        with open(BANS_FILE) as _fh:
+            d = json.load(_fh) or {}
         if isinstance(d, dict):
             now = time.time()
             with _BANS_LOCK:
@@ -47233,7 +47346,8 @@ def _ssh_sweep():
             if ids:
                 _bot_send_message(ids[0],
                     "🔒 <b>автобан sshd:</b> %s на %dч (%d провалов за %d мин)" % (
-                        ", ".join(banned[:5]), ban_sec // 3600, win // 60), "HTML")
+                        ", ".join(banned[:5]), ban_sec // 3600,
+                        sum(int(fails.get(ip, 0)) for ip in banned), win // 60), "HTML")
         except Exception:
             pass
     _SSH_STAT.update(hits=len(fails), banned=len(banned), users=dict(bad_users),
@@ -49126,7 +49240,8 @@ def _devpos_init():
         return
     _DEV_POS_INIT[0] = True
     try:
-        p = json.load(open(_DEV_POS_FILE))
+        with open(_DEV_POS_FILE) as _fh:
+            p = json.load(_fh)
         if (isinstance(p, list) and len(p) == 2
                 and os.path.getsize(_XRAY_ACCESS) >= int(p[1])):
             _DEV_POS[:] = [int(p[0]), int(p[1])]
@@ -49168,7 +49283,8 @@ def _protoact_load():
     global _PROTOACT
     if _PROTOACT is None:
         try:
-            d = json.load(open(_PROTOACT_FILE))
+            with open(_PROTOACT_FILE) as _fh:
+                d = json.load(_fh)
             _PROTOACT = d if isinstance(d, dict) else {}
         except Exception:
             _PROTOACT = {}
@@ -49306,7 +49422,8 @@ def _subs_seen_load():
         return _SUBS_SEEN
     d = {}
     try:
-        f = json.load(open(_SUBS_SEEN_FILE))
+        with open(_SUBS_SEEN_FILE) as _fh:
+            f = json.load(_fh)
         if isinstance(f, dict):
             d = {str(k): float(v or 0) for k, v in f.items()}
     except Exception:
@@ -54516,7 +54633,8 @@ def _netplan_primary_fix(ip):
     for name in names:
         path = os.path.join(NETPLAN_DIR, name)
         try:
-            raw = open(path, "r", encoding="utf-8").read()
+            with open(path, "r", encoding="utf-8") as _fh:
+                raw = _fh.read()
             doc = yaml.safe_load(raw)
         except Exception:
             continue
@@ -58811,7 +58929,11 @@ def _restore(data):
     snap = {}
     for src, name in ((CFG, "panel_config.json"), (STATE, "state.json"), (XRAY, "xray_config.json"),
                       (THEME, "theme.json"), (PAYMENTS_F, "payments.json")):
-        blob = open(src, "rb").read() if os.path.exists(src) else None
+        if os.path.exists(src):
+            with open(src, "rb") as _fh:
+                blob = _fh.read()
+        else:
+            blob = None
         snap[src] = blob
         if blob is not None:
             _copy_private(src, os.path.join(bdir, name))
@@ -59482,7 +59604,8 @@ def _mv_worker(jid):
                     etxt = "SSH отклонил логин/пароль"
                 return fail(0, etxt[:200])
             try:
-                pubtxt = open(pubkey).read().strip().replace("'", "'\\''")
+                with open(pubkey) as _fh:
+                    pubtxt = _fh.read().strip().replace("'", "'\\''")
             except Exception:
                 pubtxt = ""
             if not pubtxt:
