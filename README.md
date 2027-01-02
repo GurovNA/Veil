@@ -52,6 +52,8 @@
 
 > The screenshots show the built-in **Demo design** filled with fictional demo data — no real addresses, tokens or subscribers. The interface is available in RU / EN / FA / ZH; the screenshots use the Russian locale.
 
+**Live demo:** [gurovna.github.io/Veil](https://gurovna.github.io/Veil/) — the built-in **Demo design** running entirely in the browser on fictional mock data (static hosting, no server, no real addresses or tokens).
+
 ---
 
 ## Quick install

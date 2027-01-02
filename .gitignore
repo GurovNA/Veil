@@ -114,3 +114,6 @@ backups/audit-*/gp/panel-head-*
 backups/audit-*/gp/index-head-*
 backups/audit-*/gp/*.log
 *.log
+
+# собранное статическое демо для GitHub Pages
+_site/
