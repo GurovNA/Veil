@@ -30,6 +30,8 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: actions/configure-pages@v5
+        with:
+          enablement: true
       - name: Build static demo
         run: python3 docs/demo/build.py _site
       - uses: actions/upload-pages-artifact@v3
