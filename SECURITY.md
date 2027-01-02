@@ -2,7 +2,7 @@
 
 ## Supported versions
 
-We actively support the latest release of Veil on fresh Ubuntu 22.04 / 24.04 LTS servers.
+We actively support the latest release of Veil on fresh Ubuntu 22.04 / 24.04 / 26.04 LTS servers.
 Older releases receive fixes at the maintainer's discretion, usually limited to
 authentication, TLS/Reality handling and subscription-token issues.
 

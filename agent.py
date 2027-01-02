@@ -267,13 +267,13 @@ def _xray_cfg():
     clients = [{"id": u, "flow": "xtls-rprx-vision", "email": u}
                for u in _active_uuids(st)]
     inbound = {
-        "listen": "0.0.0.0", "port": int(c["xport"]), "tag": "reality",
+        "listen": c.get("listen") or "0.0.0.0", "port": int(c["xport"]), "tag": "reality",
         "protocol": "vless",
         "settings": {"clients": clients, "decryption": "none"},
         "streamSettings": {
             "network": "tcp", "security": "reality",
             "realitySettings": {
-                "show": False, "dest": c["sni"] + ":443", "xver": 0,
+                "show": False, "dest": c.get("dest") or (c["sni"] + ":443"), "xver": 0,
                 "serverNames": [c["sni"]],
                 "privateKey": keys.get("private_key", ""),
                 "shortIds": [keys.get("sid", "")]}},
@@ -574,6 +574,8 @@ class H(BaseHTTPRequestHandler):
                 "ok": True, "role": "veil-agent", "version": VERSION,
                 "name": c.get("name") or "Veil node",
                 "proto": "reality", "port": int(c["xport"]),
+                "public_port": int(c.get("public_port") or c["xport"]),
+                "public_host": c.get("public_host") or "",
                 "api_port": int(c["api_port"]),
                 "public_key": keys.get("public_key", ""),
                 "sni": c.get("sni") or "", "sid": keys.get("sid") or "",

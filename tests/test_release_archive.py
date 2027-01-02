@@ -59,7 +59,8 @@ class TestReleaseArchive(unittest.TestCase):
             with open(path(name), "rb") as fh:
                 return fh.read()
 
-        want = {name: blob_of(name) for name in ("panel.py", "index.html")}
+        want = {name: blob_of(name) for name in ("panel.py", "agent.py", "index.html",
+                                                "index_demo.html")}
         with tarfile.open(path("veil.tar.gz"), "r:gz") as t:
             for name, blob in want.items():
                 member = t.extractfile(name)

@@ -21,6 +21,7 @@ STATE = f"{BASE}/state.json"
 THEME = f"{BASE}/theme.json"
 WALL = f"{BASE}/wallpaper.bin"
 HTML = f"{BASE}/index.html"
+HTML_DEMO = f"{BASE}/index_demo.html"
 _HTML_GZ = None
 I18N = f"{BASE}/i18n.json"
 _I18N_GZ = None
@@ -30,7 +31,14 @@ TOKEN_FILE = f"{BASE}/github.token"
 TELEMT_API = "http://127.0.0.1:9091"
 TELEMT_CONF = "/etc/telemt/telemt.toml"
 REPO = "GurovNA/Veil"
-VERSION = "2.17.208"
+VERSION = "2.17.209"
+# 2.17.209 (слово хозяина «Отлично, работает. Делай релиз»). Публичный срез
+#        накопленных на боевой коробке правок: демо-дизайн (index_demo.html),
+#        простой экран «Двойного прыжка» и установка сервера с прогрессом,
+#        неблокирующее чтение DNS-зоны, устойчивость telemt 502 (без door_fault),
+#        MTU/MSS туннеля прыжка, мобильная карусель вкладок на iOS
+#        (viewport-fit=cover, safe-area, нативный скролл), поля listen/dest/
+#        public_port/public_host в агенте ноды и Ubuntu 26.04 в документации.
 # 2.17.208 (слово хозяина «Сделай, но не меняй мои режимы»). Пять правок WARP:
 #        самопроверка TikTok судит свой тумблер, а не общее желание звена;
 #        смена аккаунта TikTok сверяет ключ и пересобирает связь начисто;
@@ -18660,7 +18668,8 @@ M_LEVELS = ("novice", "std", "admin", "adv")
 # тот, что собирается отдельно и не имеет права притвориться любым из прежних.
 # Список держит коробка: слово подставляется в тело документа и приходит из
 # POST, поэтому чужое или придуманное мордой имя не должно проходить вовсе
-UI_STYLES = ("new", "classic", "newstyle")
+# demo — отдельная страница index_demo.html; удаляется вместе с файлом
+UI_STYLES = ("new", "classic", "newstyle", "demo")
 
 # Слово хозяина 10.11: «new style надо скрыть, чтобы его не было видно; он не
 # готов и неизвестно когда будет готов». Третий вид остаётся в дереве байтов и
@@ -32263,7 +32272,22 @@ def _tg_web_secret(username):
 def _tg_dcs():
     """Покрытие дата-центров Telegram движком telemt (ME-writers): таблица по DC,
     итоги и порог fresh-покрытия. Источник — /v1/stats/dcs + /v1/config."""
-    d = _tg_api("GET", "/v1/stats/dcs").get("data") or {}
+    try:
+        d = _tg_api("GET", "/v1/stats/dcs").get("data") or {}
+    except Exception as e:
+        # Выключенный telemt — не авария панели: отдаём пустую картину с причиной,
+        # чтобы вкладка «Прокси» не плодила door_fault на 502.
+        try:
+            up = bool(_tg_power_view().get("up"))
+        except Exception:
+            up = False
+        why = ("telemt выключен или не запущен" if not up
+               else "API telemt недоступен: %s" % str(e)[:140])
+        return {"dcs": [], "generated": 0,
+                "totals": {"required": 0, "counted": 0, "alive": 0, "coverage": 0.0},
+                "threshold": None, "loss": {},
+                "me": {"use_middle_proxy": False, "off_by": why},
+                "media_route": {}, "writers_wd": {}, "error": why}
     rows = []
     for x in (d.get("dcs") or []):
         req = int(x.get("required_writers") or 0)
@@ -34404,6 +34428,8 @@ HOP_TUN_IF = "sbx-veilhop0" if SBX else "veilhop0"
 HOP_TUN_CONF = os.path.join(SBX or "/etc/amnezia/amneziawg", HOP_TUN_IF + ".conf")
 HOP_TUN_PORT_DEFAULT = 28450     # порт, который слушает туннель бэка
 HOP_MSS = 1240
+HOP_TUN_MTU = 1360
+HOP_MSS_DIR = 1400
 
 # §13 R1: нога прыжка фронт<->бэк выбирается ОДИН РАЗ при поднятии фронта и
 # переключается на живом фронте. `awg` — туннель AmneziaWG: наружу не
@@ -34499,6 +34525,7 @@ veil_put "/etc/amnezia/amneziawg/${TUN_IF}.conf" 0600 <<EOF
 [Interface]
 PrivateKey = ${TUN_PRIV}
 Address = ${TUN_IP}
+MTU = ${TUN_MTU:-1360}
 Jc = ${JC}
 Jmin = ${JMIN}
 Jmax = ${JMAX}
@@ -34579,10 +34606,13 @@ ${wgl}
     type filter hook forward priority filter; policy accept;
     oifname "${TUN_IF}" tcp flags syn tcp option maxseg size set ${MSS}
     iifname "${TUN_IF}" tcp flags syn,ack tcp option maxseg size set ${MSS}
+    oifname != "${TUN_IF}" tcp dport @ports tcp flags syn tcp option maxseg size set ${MSS_DIR:-1400}
+    iifname != "${TUN_IF}" tcp sport @ports tcp flags syn,ack tcp option maxseg size set ${MSS_DIR:-1400}
   }
 }
 EOF
 sysctl -w net.ipv4.ip_forward=1 >/dev/null 2>&1 || true
+sysctl -w net.ipv4.tcp_mtu_probing=1 >/dev/null 2>&1 || true
 nft delete table ip veil_relay 2>/dev/null || true
 nft -f /etc/veil-relay/relay.nft
 nft flush chain ip veil_relay h_cur
@@ -34997,13 +35027,22 @@ WantedBy=multi-user.target
 _AWG_INSTALL_SH = """veil_awg_install() {
   local kver os
   kver=$(uname -r)
+  awg_go() { # <процент> <подпись> <команда...>: долгая команда с пульсом для панели
+    if declare -F veil_long >/dev/null 2>&1; then
+      veil_long "$@"
+    else
+      local _l="$2"; shift 2
+      echo "[veil-awg] $_l"
+      "$@" >/dev/null 2>&1
+    fi
+  }
   echo "[veil-awg] ставлю AmneziaWG для ядра $kver"
   if command -v apt-get >/dev/null 2>&1; then
-    DEBIAN_FRONTEND=noninteractive apt-get update -qq >/dev/null 2>&1 || true
-    DEBIAN_FRONTEND=noninteractive apt-get install -y -qq \
+    awg_go 12 "обновляю список пакетов (apt)" env DEBIAN_FRONTEND=noninteractive apt-get update -qq || true
+    awg_go 16 "ставлю пакеты для сборки AmneziaWG (apt)" env DEBIAN_FRONTEND=noninteractive apt-get install -y -qq \
       software-properties-common python3-launchpadlib gnupg2 dkms \
       build-essential linux-headers-"$kver" linux-headers-generic \
-      git make gcc >/dev/null 2>&1 || true
+      git make gcc || true
     if command -v add-apt-repository >/dev/null 2>&1; then
       # #196 (слово хозяина «разность версий убунту 24/26»): PPA amnezia может
       # не иметь релиза под codename коробки. add-apt-repository добавляет строку
@@ -35011,24 +35050,25 @@ _AWG_INSTALL_SH = """veil_awg_install() {
       # apt-операции этой коробки (включая установку nginx панелью). Поэтому:
       # добавили → обновили; не прошло — снимаем битый PPA-репо и обновляем снова,
       # дальше ставим из исходников (они ниже, от codename не зависят).
-      DEBIAN_FRONTEND=noninteractive add-apt-repository -y ppa:amnezia/ppa >/dev/null 2>&1 || true
+      awg_go 50 "подключаю репозиторий AmneziaWG (PPA)" env DEBIAN_FRONTEND=noninteractive add-apt-repository -y ppa:amnezia/ppa || true
       if ! DEBIAN_FRONTEND=noninteractive apt-get update -qq >/dev/null 2>&1; then
         cn=$(. /etc/os-release 2>/dev/null; echo "${VERSION_CODENAME:-?}")
         echo "[veil-awg] PPA не дал релиз под codename '$cn' — снимаю битый репо, ставлю из исходников"
         rm -f /etc/apt/sources.list.d/*amnezia* >/dev/null 2>&1 || true
         DEBIAN_FRONTEND=noninteractive apt-get update -qq >/dev/null 2>&1 || true
       fi
-      DEBIAN_FRONTEND=noninteractive apt-get install -y -qq amneziawg >/dev/null 2>&1 || true
-      DEBIAN_FRONTEND=noninteractive apt-get install -y -qq amneziawg-tools >/dev/null 2>&1 || true
+      awg_go 56 "ставлю AmneziaWG из репозитория" env DEBIAN_FRONTEND=noninteractive apt-get install -y -qq amneziawg || true
+      awg_go 59 "ставлю утилиты AmneziaWG" env DEBIAN_FRONTEND=noninteractive apt-get install -y -qq amneziawg-tools || true
     fi
   elif command -v dnf >/dev/null 2>&1; then
-    dnf -y -q install dkms gcc make git kernel-devel kernel-headers >/dev/null 2>&1 || true
+    awg_go 16 "ставлю пакеты для сборки AmneziaWG (dnf)" dnf -y -q install dkms gcc make git kernel-devel kernel-headers || true
   elif command -v yum >/dev/null 2>&1; then
-    yum -y -q install dkms gcc make git kernel-devel kernel-headers >/dev/null 2>&1 || true
+    awg_go 16 "ставлю пакеты для сборки AmneziaWG (yum)" yum -y -q install dkms gcc make git kernel-devel kernel-headers || true
   fi
 
   if ! command -v awg-quick >/dev/null 2>&1; then
     echo "[veil-awg] пакетов нет/не дали — собираю amneziawg-tools из исходников"
+    if declare -F veil_prog >/dev/null 2>&1; then veil_prog 62 "собираю amneziawg-tools из исходников"; fi
     rm -rf /tmp/veil-amneziawg-tools
     git clone --depth 1 https://github.com/amnezia-vpn/amneziawg-tools.git /tmp/veil-amneziawg-tools >/dev/null 2>&1 || \
       git clone --depth 1 https://github.com/Advanced-WG/amneziawg-tools.git /tmp/veil-amneziawg-tools >/dev/null 2>&1 || true
@@ -35043,6 +35083,7 @@ _AWG_INSTALL_SH = """veil_awg_install() {
   fi
   if ! lsmod 2>/dev/null | awk '{print $1}' | grep -qx amneziawg; then
     echo "[veil-awg] модуля нет — собираю amneziawg через dkms из исходников"
+    if declare -F veil_prog >/dev/null 2>&1; then veil_prog 66 "собираю модуль amneziawg (dkms)"; fi
     rm -rf /tmp/veil-amneziawg-module
     git clone --depth 1 https://github.com/amnezia-vpn/amneziawg-linux-kernel-module.git /tmp/veil-amneziawg-module >/dev/null 2>&1 || \
       git clone --depth 1 https://github.com/Advanced-WG/amneziawg-linux-kernel-module-awg.git /tmp/veil-amneziawg-module >/dev/null 2>&1 || true
@@ -35064,6 +35105,7 @@ _AWG_INSTALL_SH = """veil_awg_install() {
     echo "VEILERR: awg-quick есть, но модуль amneziawg не грузится под ядром $kver. Проверь linux-headers/dkms и Secure Boot (MOK)"
     exit 8
   }
+  if declare -F veil_prog >/dev/null 2>&1; then veil_prog 70 "AmneziaWG установлен"; fi
   echo "[veil-awg] готово: awg-quick=$(command -v awg-quick), модуль загружен"
 }"""
 
@@ -35072,12 +35114,40 @@ _RELAY_INSTALL_TMPL = """#!/bin/bash
 # Повторно запускаемо. Голый DNAT в публичный адрес бэка этим шагом не ставится.
 set -euo pipefail
 [ "$(id -u)" = 0 ] || { echo "VEILERR: нужен root (sudo -s или curl ... | sudo bash)"; exit 1; }
+veil_prog() { echo "VEILPROG:${1:-0}:${2:-}"; }
+veil_long() { # <процент> <подпись> <команда...>: пульс каждые 3 с, чтобы панель не казалась зависшей
+  local pct="${1:-0}" label="${2:-}" rc logf pid t0 tick hint code
+  shift 2 || true
+  rc="/tmp/veil-long.$$.rc"; logf="/tmp/veil-long.$$.log"
+  echo "VEILPROG:${pct}:${label}"
+  rm -f "$rc"
+  ( if "$@" >"$logf" 2>&1; then echo 0 >"$rc"; else echo $? >"$rc"; fi ) &
+  pid=$!
+  t0=$(date +%s)
+  while [ ! -s "$rc" ]; do
+    sleep 3
+    tick=$(( $(date +%s) - t0 ))
+    hint=""
+    if ls /var/cache/apt/archives/partial/*.deb >/dev/null 2>&1; then
+      hint=" — скачивание пакетов"
+    elif pgrep -x dpkg >/dev/null 2>&1; then
+      hint=" — распаковка и настройка"
+    fi
+    echo "VEILPULSE:${pct}:${label} (${tick} с${hint})"
+  done
+  wait "$pid" 2>/dev/null || true
+  code="$(cat "$rc" 2>/dev/null || echo 1)"
+  rm -f "$rc" "$logf"
+  return "$code"
+}
+veil_prog 3 "проверяю сервер"
 if ! command -v nft >/dev/null 2>&1; then
+  veil_prog 5 "ставлю nftables"
   if command -v apt-get >/dev/null 2>&1; then
-    DEBIAN_FRONTEND=noninteractive apt-get update -qq >/dev/null 2>&1 || true
-    DEBIAN_FRONTEND=noninteractive apt-get install -y -qq nftables >/dev/null 2>&1 || true
-  elif command -v dnf >/dev/null 2>&1; then dnf -y -q install nftables >/dev/null 2>&1 || true
-  elif command -v yum >/dev/null 2>&1; then yum -y -q install nftables >/dev/null 2>&1 || true
+    veil_long 5 "ставлю nftables (apt)" env DEBIAN_FRONTEND=noninteractive apt-get update -qq || true
+    veil_long 6 "ставлю nftables (apt)" env DEBIAN_FRONTEND=noninteractive apt-get install -y -qq nftables || true
+  elif command -v dnf >/dev/null 2>&1; then veil_long 5 "ставлю nftables (dnf)" dnf -y -q install nftables || true
+  elif command -v yum >/dev/null 2>&1; then veil_long 5 "ставлю nftables (yum)" yum -y -q install nftables || true
   fi
 fi
 command -v nft >/dev/null 2>&1 || { echo "VEILERR: nftables не установлен и ставить нечем — установите вручную (apt/dnf install nftables)"; exit 2; }
@@ -35086,8 +35156,12 @@ command -v nft >/dev/null 2>&1 || { echo "VEILERR: nftables не установ�
 # официального PPA, потом — сборкой из исходников (dkms + awg-tools).
 __AWG_INSTALL__
 if ! command -v awg-quick >/dev/null 2>&1 || ! lsmod 2>/dev/null | awk '{print $1}' | grep -qx amneziawg; then
+  veil_prog 10 "устанавливаю AmneziaWG"
   veil_awg_install
+else
+  veil_prog 70 "AmneziaWG уже установлен"
 fi
+veil_prog 72 "проверяю порты и имя панели"
 busy=""
 for p in __PORTS_SP__; do
   if ss -H -ltn 2>/dev/null | awk '{print $4}' | grep -Eq "[:.]$p$"; then
@@ -35113,6 +35187,7 @@ if [ -z "__BEAT_HOST__" ]; then
   echo "VEILERR: панель не назвала себя — поле panel_domain пусто, а стук без имени мера #536 гасит молчанием. Укажите домен панели, дождитесь сертификата и запустите установку заново (#556)"
   exit 14
 fi
+veil_prog 76 "записываю настройки релея"
 mkdir -p /etc/veil-relay
 umask 077
 veil_pub() { # <врем.файл> <путь> <mode для нового файла>: одна замена
@@ -35184,6 +35259,7 @@ chmod 0600 /etc/veil-relay/relay.env
 # Единственный источник имен и адресов для шагов ниже: то, что записали, сразу и
 # читаем (`BEAT_HOST`, `BEAT_PORT`, `TUN_PEER`, `BACK_IP`, `TOK`).
 . /etc/veil-relay/relay.env
+veil_prog 79 "раскладываю скрипты и службы"
 veil_put /usr/local/bin/veil-relay-apply.sh <<'VEILEOF'
 __APPLY_SH__VEILEOF
 veil_put /usr/local/bin/veil-relay-keeper.sh <<'VEILEOF'
@@ -35191,7 +35267,7 @@ __KEEPER_SH__VEILEOF
 veil_put /usr/local/bin/veil-fsh-apply.sh <<'VEILEOF'
 __FSH_SH__VEILEOF
 chmod 0755 /usr/local/bin/veil-relay-apply.sh /usr/local/bin/veil-relay-keeper.sh /usr/local/bin/veil-fsh-apply.sh
-printf 'net.ipv4.ip_forward = 1\\n' | veil_put /etc/sysctl.d/99-veil-relay.conf
+printf 'net.ipv4.ip_forward = 1\\nnet.ipv4.tcp_mtu_probing = 1\\n' | veil_put /etc/sysctl.d/99-veil-relay.conf
 sysctl -p /etc/sysctl.d/99-veil-relay.conf >/dev/null 2>&1 || true
 veil_put /etc/systemd/system/veil-relay.service <<'VEILEOF'
 __UNIT__VEILEOF
@@ -35209,10 +35285,12 @@ systemctl enable veil-relay >/dev/null 2>&1 || true
 # по сохранённому смещению — не меряется ничем, и полагаться на это нельзя; проверка
 # поднятого состояния (#554) тоже бессильна: юнит активен и есть. Поэтому именно
 # `restart` — он идемпотентен и для впервые поднимаемого юнита.
+veil_prog 85 "запускаю релей и туннель"
 systemctl enable veil-relay-keeper >/dev/null 2>&1 || true
 systemctl restart veil-relay-keeper >/dev/null 2>&1 || true
 systemctl restart veil-relay
 sleep 1
+veil_prog 90 "проверяю туннель и правила"
 systemctl is-active --quiet veil-relay || { echo "VEILERR: служба veil-relay не активна"; exit 4; }
 systemctl is-active --quiet awg-quick@__TUN_IF__ || { echo "VEILERR: туннель __TUN_IF__ не поднялся (проверь modprobe amneziawg и журнал: systemctl status awg-quick@__TUN_IF__)"; exit 9; }
 nft list table ip veil_relay >/dev/null 2>&1 || { echo "VEILERR: таблица veil_relay не видна в nft"; exit 5; }
@@ -35227,6 +35305,7 @@ echo "VEILOK: релей обёрнут в туннель __TUN_IF__, порты
 # #556: установщик сам стучит и смотрит, дошёл ли стук. Молчание здесь — не косметика:
 # с ним панель не знает ни режима переключателя, ни применённого адреса бэка, и
 # пробы UDP начинают верить счётчику туннеля вместо ответа фронта.
+veil_prog 93 "отправляю сигнал в панель"
 # #661: первым же стуком установщик сообщает и СВОЙ измеренный адрес наружу. Оператор
 # мог назвать фронт вчерашним адресом (облако переезжает молча), а панель по одному
 # стуку ничего не переписывает: значение сверяется смотрителем после трёх одинаковых.
@@ -35251,6 +35330,7 @@ case "$BCODE" in
   *) echo "VEILERR: панель ОТВЕРГЛА стук (код ${BCODE}) — принято засчитывается только 2xx, а не любой ответ (#561)"; exit 16 ;;
 esac
 if [ -n "__TOK__" ]; then
+  veil_prog 95 "регистрирую фронт в панели"
   # дорога та же, что у стука: публичный адрес бэка с фронта может молчать (#181)
   RESP=$(curl -sk -m 20 --resolve "${BEAT_HOST}:${BEAT_PORT}:${bdst}" -X POST "__REG_URL__" -H 'Content-Type: application/json' \\
          -d '{"tok":"__TOK__"}' 2>/dev/null || true)
@@ -35259,6 +35339,7 @@ if [ -n "__TOK__" ]; then
     *) echo "VEILREGW: правила работают, но панель не приняла регистрацию: ${RESP:-нет ответа} (открой порт панели в фаерволе фронта)" ;;
   esac
 fi
+veil_prog 98 "готово"
 exit 0
 """
 
@@ -35342,6 +35423,7 @@ def _hop_back_tunnel_write(hops):
              "PrivateKey = %s" % keys["private"],
              "ListenPort = %d" % _hop_tun_port(),
              "Address = %s/%d" % (HOP_TUN_BACK, HOP_TUN_NET.prefixlen)]
+    lines.append("MTU = %d" % HOP_TUN_MTU)
     for k in ("Jc", "Jmin", "Jmax", "S1", "S2", "S3", "S4", "H1", "H2", "H3", "H4"):
         lines.append("%s = %s" % (k, jk.get(k, 0)))
     lines.append("")
@@ -37473,10 +37555,12 @@ def _hop_ssh_job(hid, user, password, ssh_port):
     if hop and not _dial_addr_ok(hop.get("front_ip") or ""):
         raise RuntimeError("адрес ФРОНТа запрещён (loopback или метаданные облачной сети)")
     jid = uuidlib.uuid4().hex[:12]
-    steps = ["SSH-доступ", "Права root", "Установка релея", "Проверка"]
+    steps = ["Подключение к серверу", "Права администратора", "Установка релея", "Проверка портов"]
     job = {"id": jid, "hop": hid,
            "steps": [{"name": s, "state": "pending", "detail": ""} for s in steps],
-           "done": False, "ok": False, "error": None, "created": int(time.time()),
+           "done": False, "ok": False, "error": None,
+           "progress": 0, "activity": "Подключаюсь к серверу",
+           "created": int(time.time()), "updated": time.time(), "finished": None,
            "params": {"user": user, "password": password, "ssh_port": ssh_port}}
     with HOP_LOCK:
         HOP_JOBS[jid] = job
@@ -37509,6 +37593,12 @@ def _hop_public_job(jid):
             return None
         j = json.loads(json.dumps(j, default=str))
     j.pop("params", None)
+    try:
+        created = float(j.get("created") or 0)
+        fin = float(j.get("finished") or time.time())
+        j["elapsed"] = max(0, int(fin - created)) if created else 0
+    except Exception:
+        j["elapsed"] = 0
     return j
 
 def _hop_ssh_worker(jid):
@@ -37526,11 +37616,26 @@ def _hop_ssh_worker(jid):
                 j["steps"][i]["state"] = s
                 if d:
                     j["steps"][i]["detail"] = _scrub(str(d), password)[:300]
+                j["updated"] = time.time()
+    def act(pct=None, text=None):
+        with HOP_LOCK:
+            j = HOP_JOBS.get(jid)
+            if j:
+                if pct is not None:
+                    j["progress"] = max(int(j.get("progress") or 0), int(pct))
+                if text is not None:
+                    j["activity"] = _scrub(str(text), password)[:300]
+                j["updated"] = time.time()
     def finish(ok, err=None):
         with HOP_LOCK:
             job["done"] = True
             job["ok"] = bool(ok)
             job["error"] = _scrub(err, password)
+            job["finished"] = time.time()
+            job["updated"] = job["finished"]
+            if ok:
+                job["progress"] = 100
+                job["activity"] = "Готово"
             jp = job.get("params") or {}
             jp["password"] = ""
     def fail(i, msg):
@@ -37554,6 +37659,7 @@ def _hop_ssh_worker(jid):
     sport = int(prm.get("ssh_port") or 22)
     try:
         st(0, "running")
+        act(1, "Подключаюсь к серверу")
         keyfile, pubkey = _boot_host_key("hop:" + host + ":" + str(sport))
         base = ["/usr/bin/ssh", "-p", str(sport)] + _ssh_opts(keyfile)
         target = "%s@%s" % (user, host)
@@ -37595,8 +37701,10 @@ def _hop_ssh_worker(jid):
             if not ok_key:
                 return fail(0, "ключ панели не принимается после установки")
         st(0, "done", "вход по ключу панели")
+        act(5, "Сервер доступен")
 
         st(1, "running")
+        act(6, "Проверяю права администратора")
         r = key_run('u=$(id -u); p=$(command -v sudo || true); '
                     'if [ "$u" = 0 ]; then m=root; elif [ -n "$p" ] && sudo -n true 2>/dev/null; '
                     'then m=sudo_n; elif [ -n "$p" ]; then m=s_s; else m=none; fi; '
@@ -37617,8 +37725,10 @@ def _hop_ssh_worker(jid):
         if mode not in ("root", "sudo_n", "sudo_s"):
             return fail(1, "нужны root или sudo (парольный или без пароля)")
         st(1, "done", {"root": "root", "sudo_n": "sudo без пароля", "sudo_s": "sudo с паролем"}[mode])
+        act(9, "Права администратора подтверждены")
 
-        st(2, "running", "установка AmneziaWG и релея — до 30 минут")
+        st(2, "running", "установка AmneziaWG и релея — обычно 2–10 минут")
+        act(10, "Устанавливаю AmneziaWG и релей")
         script = _relay_installer(hop, with_register=True)
         shell = "bash -euo pipefail -s"
         stdin_txt = script
@@ -37627,18 +37737,96 @@ def _hop_ssh_worker(jid):
         elif mode == "sudo_s":
             shell = "sudo -k -S -p '' bash -euo pipefail -s"
             stdin_txt = password.rstrip("\n") + "\n" + script
-        r = subprocess.run(base + [target, shell], capture_output=True, text=True,
-                           timeout=1800, input=stdin_txt)
-        out = (r.stdout or "") + (r.stderr or "")
+        cmd = base + [target, shell]
+        out_lines = []
         errline = ""
-        for ln in out.splitlines():
-            if ln.startswith("VEILERR:"):
-                errline = ln[len("VEILERR:"):].strip()
-        if r.returncode != 0 or "VEILOK" not in out:
-            return fail(2, errline or ("установка не подтверждена: " + out[-200:]))
+        try:
+            proc = subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                                    stderr=subprocess.STDOUT, text=True, bufsize=1)
+        except Exception as e:
+            return fail(2, "не удалось запустить установку по SSH: " + str(e)[:200])
+        q = queue.Queue()
+        def _reader():
+            try:
+                for ln in proc.stdout:
+                    q.put(ln)
+            except Exception:
+                pass
+            finally:
+                q.put(None)
+        def _writer():
+            try:
+                if proc.stdin:
+                    proc.stdin.write(stdin_txt)
+                    proc.stdin.flush()
+            except Exception:
+                pass
+            finally:
+                try:
+                    proc.stdin.close()
+                except Exception:
+                    pass
+        threading.Thread(target=_reader, daemon=True).start()
+        threading.Thread(target=_writer, daemon=True).start()
+        deadline = time.time() + 1800
+        timed_out = False
+        try:
+            while True:
+                rem = deadline - time.time()
+                if rem <= 0:
+                    timed_out = True
+                    try:
+                        proc.kill()
+                    except Exception:
+                        pass
+                    break
+                try:
+                    line = q.get(timeout=min(1.0, rem))
+                except queue.Empty:
+                    continue
+                if line is None:
+                    break
+                out_lines.append(line)
+                txt = line.strip()
+                if txt.startswith(("VEILPROG:", "VEILPULSE:")):
+                    parts = txt.split(":", 2)
+                    if len(parts) >= 3:
+                        try:
+                            pct = int(parts[1])
+                        except Exception:
+                            pct = None
+                        if pct is not None:
+                            act(pct, parts[2].strip())
+                    if len(out_lines) > 4000:
+                        del out_lines[:1000]
+                elif txt.startswith("VEILERR:"):
+                    errline = _scrub(txt[len("VEILERR:"):].strip(), password)
+        finally:
+            try:
+                proc.wait(timeout=10)
+            except Exception:
+                try:
+                    proc.kill()
+                except Exception:
+                    pass
+                try:
+                    proc.wait(timeout=5)
+                except Exception:
+                    pass
+        if timed_out:
+            return fail(2, "установка релея не уложилась в 30 минут — проверь на фронте apt/dkms и журнал veil-relay")
+        out = "".join(out_lines)
+        tail = [ln.strip() for ln in out.splitlines()
+                if ln.strip() and not ln.startswith(("VEILPROG:", "VEILPULSE:", "VEILOK",
+                                                    "VEILBEAT:", "VEILREG", "VEILWARN:"))]
+        if proc.returncode != 0 or "VEILOK" not in out:
+            return fail(2, errline or ("установка не подтверждена: "
+                                       + (" | ".join(tail[-3:])[:300] or "скрипт завершился без VEILOK")))
         st(2, "done", errline or "veil-relay: active")
+        act(98, "Релей установлен, проверяю порты")
 
         st(3, "running")
+        act(99, "Проверяю порты и доступность")
         hops = _hop_load()
         h = next((x for x in hops if x.get("id") == hid), None)
         if h is None:
@@ -37674,7 +37862,7 @@ def _hop_ssh_worker(jid):
         finish(True)
         _audit("hop_bootstrap_ok", id=hid, front_ip=host, ports=hop["ports"])
     except subprocess.TimeoutExpired:
-        fail(2, "установка релея не уложилась в 30 минут — проверь на фронте apt/dkms и журнал veil-relay")
+        fail(2, "фронт не ответил вовремя (SSH или установка) — проверь доступность сервера и повтори установку")
     except Exception as e:
         fail(2, "исключение: " + str(e)[:200])
 
@@ -41804,7 +41992,7 @@ def _hop_dns_hold_set(names, manual=None):
     CFG_CACHE["hop_dns_hold"] = hold
     _cfg_save()
     _hop_front_flush()
-    _CF_A_STATE.update(at=0, target="", st=None)
+    _cf_a_reset()
     ok, report = True, "выбор сохранён; прыжок не сказан — имена уже на бэке"
     if _hop_on():
         with _failover_gate("выбор имён DNS", "front", manual=True):
@@ -42156,7 +42344,7 @@ def _hop_inbound_front(proto, on):
     CFG_CACHE["hop_front_off"] = sorted(off)
     _cfg_save()
     _hop_front_flush()
-    _CF_A_STATE.update(at=0, target="", st=None)
+    _cf_a_reset()
     word = _hop_on()
     dns_ok, dns_rep = (True, "")
     if word:
@@ -42385,7 +42573,7 @@ def _hop_wg_split(on):
     CFG_CACHE["hop_front_off"] = sorted(off)
     _cfg_save()
     _hop_front_flush()
-    _CF_A_STATE.update(at=0, target="", st=None)
+    _cf_a_reset()
     dns_ok, dns_rep = _hop_dns_apply()
     word = _hop_on()
     # #134: Cloudflare и dynv6 судятся ПОРОЗНЬ. Живой случай 10.11: ключ
@@ -42430,7 +42618,7 @@ def _hop_wg_split(on):
         CFG_CACHE["hop_front_off"] = was_off
         _cfg_save()
         _hop_front_flush()
-        _CF_A_STATE.update(at=0, target="", st=None)
+        _cf_a_reset()
         _hop_dns_apply()
         _audit("hop_wg_split_refused", was=was, why=_scrub(check_why[:240], CFG_CACHE.get("bot_token") or ""))
         return {"ok": False, "split": _wg_split_on(), "names": {
@@ -43105,14 +43293,14 @@ def _hop_public_view():
     # отказ назван словами, а не молчанием и не зелёным «смотрят на нужный адрес».
     tgt = _hop_addr4() if word else ""
     if word and not tgt:
-        dns = _cf_a_state("")
-        dns.update(readable=False,
+        dns = _cf_a_state_bg("")
+        dns.update(readable=False, pending=False, refreshing=False,
                    why="адрес фронта не известен",
                    note=("DNS: слово «%s» — имя, а адреса фронта не знаю (пусто в "
                          "`hops.json`, держатель «%s» не разрезолвился) — где лежат "
                          "имена ссылки, не видно" % (word, _front_holder_name() or "?")))
     else:
-        dns = _cf_a_state(tgt or live)
+        dns = _cf_a_state_bg(tgt or live)
     return {"hops": hops,
             "hop_public_host": word,
             # `dns` — добавочное число карточки (#502): где сейчас лежат A-записи
@@ -54105,6 +54293,9 @@ CF_A_OWN = "cf_a_created"
 # отдельный запрос, а карточка опрашивается часто.
 CF_A_STATE_TTL = 60
 _CF_A_STATE = {"at": 0, "target": "", "st": None}
+_CF_A_LOCK = threading.Lock()
+_CF_A_GEN = 0
+_CF_A_REFRESHING = {"gen": -1, "target": "", "at": 0}
 
 
 def _cf_a_owned():
@@ -54144,6 +54335,16 @@ def _cf_a_ensure(name, ip, zid=None):
     return [rec or {"content": ip, "ttl": 60, "proxied": False}], True
 
 
+def _cf_a_reset():
+    """Сбросить кэш зоны и отменить право уже начатого фонового чтения
+    записать старый ответ: после смены выбора или переезда он уже не правда."""
+    global _CF_A_GEN
+    with _CF_A_LOCK:
+        _CF_A_GEN += 1
+        _CF_A_STATE.update(at=0, target="", st=None)
+        _CF_A_REFRESHING.update(gen=-1, target="", at=0)
+
+
 def _cf_a_state(target="", force=False):
     """Что панель ВИДИТ в A-записях имён ссылки и что там должно лежать. Каждое
     имя получает природу (`наша`/`чужая`), адрес и отметку `не там`; имени без
@@ -54154,16 +54355,76 @@ def _cf_a_state(target="", force=False):
     Карточка фронта опрашивается часто, а каждое имя — отдельный запрос к зоне,
     поэтому чтение живёт `CF_A_STATE_TTL` секунд и просится заново по `force`.
     -> {"readable", "why", "target", "names", "offenders", "note", "at", "fresh"}."""
+    global _CF_A_GEN
+    target = (target or "").strip().lower()
     now = int(time.time())
-    if (not force and _CF_A_STATE.get("st") is not None
-            and _CF_A_STATE.get("target") == (target or "").strip().lower()
-            and now - int(_CF_A_STATE.get("at") or 0) < CF_A_STATE_TTL):
-        hit = dict(_CF_A_STATE["st"])
-        hit.update(at=_CF_A_STATE["at"], fresh=False)
-        return hit
+    if not force:
+        with _CF_A_LOCK:
+            st = _CF_A_STATE.get("st")
+            at = int(_CF_A_STATE.get("at") or 0)
+            if (st is not None and _CF_A_STATE.get("target") == target
+                    and now - at < CF_A_STATE_TTL):
+                hit = dict(st)
+                hit.update(at=at, fresh=False)
+                return hit
     st = _cf_a_read(target)
-    _CF_A_STATE.update(at=now, target=(target or "").strip().lower(), st=st)
+    with _CF_A_LOCK:
+        _CF_A_GEN += 1
+        _CF_A_STATE.update(at=now, target=target, st=st)
     return dict(st, at=now, fresh=True)
+
+
+def _cf_a_state_bg(target=""):
+    """Неблокирующее чтение для карточки прыжка: свежий кэш отдаётся сразу,
+    просроченный — тоже сразу (с пометкой stale/refreshing), а холодный —
+    заглушкой pending; обновление в Cloudflare уходит в фоновый поток.
+    Один запрос на цель, пока идёт фон: повторные открытия вкладки не плодят
+    походы в зону."""
+    global _CF_A_GEN
+    target = (target or "").strip().lower()
+    now = int(time.time())
+    start_gen = None
+    with _CF_A_LOCK:
+        st = _CF_A_STATE.get("st")
+        at = int(_CF_A_STATE.get("at") or 0)
+        same = st is not None and _CF_A_STATE.get("target") == target
+        if same and now - at < CF_A_STATE_TTL:
+            hit = dict(st)
+            hit.update(at=at, fresh=False)
+            return hit
+        if same:
+            hit = dict(st)
+            hit.update(at=at, fresh=False, refreshing=True, stale=True)
+        else:
+            hit = {"readable": False,
+                   "why": "состояние DNS ещё обновляется",
+                   "target": target, "names": [], "offenders": [],
+                   "note": "DNS: обновляю состояние имён…",
+                   "at": at, "fresh": False, "refreshing": True, "pending": True}
+        busy = (_CF_A_REFRESHING.get("target") == target
+                and _CF_A_REFRESHING.get("gen") == _CF_A_GEN
+                and now - int(_CF_A_REFRESHING.get("at") or 0) < 120)
+        if not busy:
+            _CF_A_REFRESHING.update(gen=_CF_A_GEN, target=target, at=now)
+            start_gen = _CF_A_GEN
+    if start_gen is not None:
+        def _run():
+            global _CF_A_GEN
+            try:
+                new_st = _cf_a_read(target)
+            except Exception:
+                new_st = None
+            with _CF_A_LOCK:
+                if (new_st is not None and _CF_A_GEN == start_gen
+                        and _CF_A_REFRESHING.get("target") == target
+                        and _CF_A_REFRESHING.get("gen") == start_gen):
+                    _CF_A_GEN += 1
+                    _CF_A_STATE.update(at=int(time.time()), target=target, st=new_st)
+                if (_CF_A_REFRESHING.get("target") == target
+                        and _CF_A_REFRESHING.get("gen") == start_gen):
+                    _CF_A_REFRESHING.update(gen=-1, target="", at=0)
+        threading.Thread(target=_run, daemon=True, name="cf-a-refresh").start()
+    return hit
 
 
 def _cf_holder_read(zid):
@@ -63671,14 +63932,18 @@ class H(http.server.BaseHTTPRequestHandler):
                 for t in _node_tokens()]})
 
         if p in ("/", "/index.html"):
-            with open(HTML, "rb") as f:
-                content = f.read()
             style = _ui_style_word()
+            if style == "demo" and not os.path.exists(HTML_DEMO):
+                style = "new"
+            with open(HTML_DEMO if style == "demo" else HTML, "rb") as f:
+                content = f.read()
             # третий вид стоит на каркасе Нового (сетка и боковое меню), поэтому
             # тело получает оба имени: ui-new держит основу, `ui-newstyle` — то,
             # что отделка переопределяет. Прежние два слова дают одно имя, как и
-            # раньше, поэтому Новый остаётся ровно тем, чем лежит на боевой
-            cls = "new ui-newstyle" if style == "newstyle" else style
+            # раньше, поэтому Новый остаётся ровно тем, чем лежит на боевой.
+            # Демо-дизайн тоже живёт на каркасе Нового, но со своим файлом.
+            cls = ("new ui-newstyle" if style == "newstyle"
+                   else ("new ui-demo" if style == "demo" else style))
             content = content.replace(b"__UI_STYLE__", cls.encode())
             # наружу уходит и слово рубильника: морда по нему прячет плитку
             # третьего вида. Без слова плитка бы показалась на долю секунды

@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang=ru><head><meta charset=utf-8>
-<meta name=viewport content="width=device-width,initial-scale=1">
+<meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Veil Panel</title>
 <meta name=apple-mobile-web-app-capable content=yes>
 <meta name=mobile-web-app-capable content=yes>
@@ -127,7 +127,7 @@ button:disabled{opacity:.5;cursor:not-allowed;box-shadow:none}
 .off{background:var(--err);box-shadow:0 0 8px color-mix(in srgb,var(--err) 55%,transparent)}
 @keyframes pulse{0%{box-shadow:0 0 0 0 color-mix(in srgb,var(--ok) 45%,transparent)}70%{box-shadow:0 0 0 9px transparent}100%{box-shadow:0 0 0 0 transparent}}
 .msg{margin-top:10px;font-size:13px}
-.err{color:var(--err)}.ok{color:var(--ok)}
+.err{color:var(--err)}.ok{color:var(--ok)}.msg.warn{color:var(--warn,#d29922)}
 .row{display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;gap:8px}
 .ver-pill{color:var(--acc2);font-size:12.5px;font-family:ui-monospace,monospace;background:color-mix(in srgb,var(--bg) 55%,transparent);border:1px solid color-mix(in srgb,var(--acc2) 45%,transparent);border-radius:999px;padding:3px 10px;font-weight:700}
 .status-line{display:flex;align-items:center;gap:2px;margin:12px 0 0;font-size:13.5px}
@@ -288,7 +288,7 @@ html{overscroll-behavior-y:contain}
 #qrModal{background:rgba(0,0,0,.6);-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px);animation:fadeIn .2s ease}
 #qrBox{overflow:hidden;border-radius:14px;box-shadow:0 6px 24px rgba(0,0,0,.35)}
 @media(max-width:640px){
-  body{padding:16px 12px 48px}
+  body{padding:calc(16px + env(safe-area-inset-top,0px)) 12px 48px}
   h1{font-size:20px}
   .card{padding:18px;border-radius:16px}
   .card::before{border-radius:16px 16px 0 0}
@@ -383,7 +383,7 @@ body:not(.ui-new) .tabs button[data-tab=dashboard]{display:none}
 body:not(.ui-new) #dashLogout{display:none}
 body.ui-new #setLogout{display:none}
 body:not(.ui-new) #tab-dashboard{display:none!important}
-body.ui-new{padding:22px 18px 46px}
+body.ui-new{padding:calc(22px + env(safe-area-inset-top,0px)) 18px 46px}
 body.ui-new .wrap{max-width:1200px}
 body.ui-new #bgFx{opacity:.45}
 body.ui-new #panel{display:grid;grid-template-columns:232px minmax(0,1fr);gap:18px;align-items:start}
@@ -1451,22 +1451,25 @@ body.ui-new .client code,body.ui-new .pmenu code{padding:9px;border-radius:9px;b
 body.ui-new .msg:not(:empty){padding:9px 13px;border-radius:11px;background:color-mix(in srgb,var(--card2) 42%,transparent);border:1px solid color-mix(in srgb,var(--br) 55%,transparent);font-size:12.5px}
 body.ui-new .msg.err:not(:empty){border-color:color-mix(in srgb,var(--err) 45%,transparent);background:color-mix(in srgb,var(--err) 9%,transparent)}
 body.ui-new .msg.ok:not(:empty){border-color:color-mix(in srgb,var(--ok) 45%,transparent);background:color-mix(in srgb,var(--ok) 9%,transparent)}
+body.ui-new .msg.warn:not(:empty){border-color:color-mix(in srgb,var(--warn,#d29922) 45%,transparent);background:color-mix(in srgb,var(--warn,#d29922) 9%,transparent)}
 /* — таблицы — */
 body.ui-new .sub-pane{border:1px solid color-mix(in srgb,var(--br) 55%,transparent);border-radius:14px;padding:14px;background:color-mix(in srgb,var(--card2) 20%,transparent)}
 body.ui-new .journal-sub-btn{font-weight:600}
 body.ui-new .dialog{border-radius:16px;padding:16px;max-width:620px}
 /* — мобильная раскладка нового UI — */
 @media(max-width:900px){
- body.ui-new{padding:12px 10px 34px}
+ html,body{overflow-x:hidden}
+ body.ui-new{padding:calc(12px + env(safe-area-inset-top,0px)) 10px 34px}
  body.ui-new #panel{display:block}
  body.ui-new #panel>.sidebar{position:static;max-height:none;min-height:0;overflow:visible;gap:10px}
  body.ui-new .hero{padding:10px 14px}
  body.ui-new .hero .row{margin-bottom:0;align-items:center}
  body.ui-new .hero .status-line{margin-top:6px;font-size:12.5px}
  body.ui-new .hero .xrbtns{margin-top:8px}
- body.ui-new nav.tabs{position:fixed;left:0;right:0;bottom:0;z-index:60;margin-top:0;flex-direction:row;overflow-x:auto;scrollbar-width:none;
+ body.ui-new nav.tabs{position:fixed;left:0;right:0;bottom:0;z-index:60;margin:0;flex-direction:row;overflow-x:auto;overflow-y:hidden;scrollbar-width:none;
+  touch-action:pan-x;overscroll-behavior-x:contain;-webkit-overflow-scrolling:touch;-webkit-user-select:none;user-select:none;
   padding:6px 8px calc(6px + env(safe-area-inset-bottom));gap:4px;border-radius:0;border-left:0;border-right:0;border-bottom:0;
-  background:color-mix(in srgb,var(--card) 88%,transparent);-webkit-backdrop-filter:blur(16px);backdrop-filter:blur(16px);box-shadow:0 -8px 26px rgba(0,0,0,.35)}
+  background:var(--card);box-shadow:0 -8px 26px rgba(0,0,0,.35)}
  body.ui-new nav.tabs button{width:auto;flex:none;white-space:nowrap;padding:9px 12px;font-size:12.5px}
  body.ui-new nav.tabs::-webkit-scrollbar{display:none}
   body.ui-new.layout-mob nav.tabs{flex-wrap:nowrap;flex-direction:row}
@@ -1535,6 +1538,42 @@ body.ui-new .dialog{border-radius:16px;padding:16px;max-width:620px}
 /* полосы результатов ручек: пустая строка не имеет права съедать место */
 .hopstrip{margin-top:10px}
 .msg:empty{margin-top:0}
+/* — простой экран «Двойного прыжка» — */
+.hop-simple{display:flex;flex-direction:column;gap:10px}
+.hop-scheme{display:flex;gap:8px;align-items:stretch;flex-wrap:wrap}
+.hop-node{flex:1 1 150px;min-width:145px;display:flex;gap:10px;align-items:center;border:1px solid var(--br);border-radius:12px;padding:10px 12px;background:rgba(127,127,127,.04)}
+.hop-node.on{border-color:var(--ok);background:rgba(46,160,67,.08)}
+.hop-node.wait{border-color:var(--warn,#d29922);background:rgba(227,179,65,.08)}
+.hop-node-ic{font-size:22px;line-height:1;flex:none}
+.hop-node b{display:block;font-size:13px;line-height:1.25}
+.hop-node small{display:block;font-size:11.5px;color:var(--mut);word-break:break-all}
+.hop-arrow{display:flex;align-items:center;justify-content:center;font-size:18px;color:var(--mut);flex:none}
+@media(max-width:560px){.hop-scheme{flex-direction:column}.hop-arrow{transform:rotate(90deg);padding:1px 0}}
+.hop-state{display:flex;gap:10px;align-items:flex-start;padding:10px 12px;border:1px solid var(--br);border-left:4px solid var(--br);border-radius:10px}
+.hop-state.ok{border-left-color:var(--ok);background:rgba(46,160,67,.06)}
+.hop-state.warn{border-left-color:var(--warn,#d29922);background:rgba(227,179,65,.07)}
+.hop-state.bad{border-left-color:var(--err);background:rgba(248,81,73,.07)}
+.hop-state-ic{font-size:18px;line-height:1.3;flex:none}
+.hop-state b{font-size:13.5px}
+.hop-state-text{font-size:12.5px;color:var(--mut);margin-top:2px;line-height:1.45}
+.hop-problem{border:1px solid var(--err);background:rgba(248,81,73,.08);border-radius:10px;padding:10px 12px;font-size:12.5px;line-height:1.5}
+.hop-problem-row{margin-top:2px}
+.hop-front-card{border:1px solid var(--br);border-radius:12px;padding:10px 12px;margin-top:8px;background:rgba(127,127,127,.03)}
+.hop-front-card.hop-front-current{border-color:var(--ok)}
+.hop-chip{display:inline-block;padding:2px 8px;border-radius:999px;font-size:11.5px;background:rgba(139,148,158,.14);color:var(--mut)}
+.hop-chip.ok{background:rgba(46,160,67,.15);color:var(--ok)}
+.hop-chip.warn{background:rgba(227,179,65,.15);color:var(--warn,#d29922)}
+.hop-chip.bad{background:rgba(248,81,73,.15);color:var(--err)}
+.hop-prog{border:1px solid var(--br);border-radius:10px;padding:8px 10px;background:rgba(127,127,127,.04)}
+.hop-prog-bar{height:8px;border-radius:999px;background:rgba(127,127,127,.18);overflow:hidden}
+.hop-prog-bar i{display:block;height:100%;width:0;border-radius:999px;background:linear-gradient(90deg,var(--acc),var(--acc2,#38bdf8));transition:width .35s ease}
+.hop-prog-steps{margin-top:8px;display:flex;flex-direction:column;gap:3px;font-size:12.5px}
+.hop-expert{margin-top:14px;border:1px solid var(--br);border-radius:10px;background:color-mix(in srgb,var(--card2) 18%,transparent)}
+.hop-expert>summary{cursor:pointer;list-style:none;padding:10px 12px;font-weight:600;font-size:13px;color:var(--mut);user-select:none}
+.hop-expert>summary::-webkit-details-marker{display:none}
+.hop-expert>summary::before{content:'▸ ';font-size:11px}
+.hop-expert[open]>summary::before{content:'▾ '}
+.hop-expert-body{padding:0 12px 12px}
 </style>
 
 <script>
@@ -3181,6 +3220,10 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
           <span class=desPrev style="--pbg:linear-gradient(135deg,#04060d,#0b101f);--pcard:#0e1526;--pacc:#c9a227;--pacc2:#3ddc97"></span>
           <span><b>new style</b><span class=mut style="display:block">Третий вид, в работе: основа и подсказки готовы, экраны переделываются</span></span>
         </button>
+        <button type=button class=desSel id=uiStyleDemo onclick=setUiStyle('demo')>
+          <span class=desPrev style="--pbg:linear-gradient(135deg,#0b0d10,#14171c);--pcard:#191d24;--pacc:#2f81f7;--pacc2:#2dd4bf"></span>
+          <span><b data-noi18n>Демо дизайн</b><span class=mut style="display:block">Плоский стиль, галерея тем и светлая схема</span></span>
+        </button>
       </div>
       <span class=mut style="display:block;margin-top:6px;font-size:12px">Выбор сохраняется на сервере, страница перезагрузится автоматически.</span>
     </div>
@@ -3572,8 +3615,55 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
 
   <div id=tab-hop class="tab-pane">
     <div class="card set-block">
-      <h3>🔀 Двойной прыжок (RU-фронт → зарубежный бэк)</h3>
-      <p class=mut style="line-height:1.7">Клиенты подключаются к дешёвому VPS <b>в России</b> (фронт), а он на уровне ядра (nft DNAT+MASQUERADE) пересылает трафик на этот сервер (бэк). Наружу подписчик видит «чистый» российский адрес входа, а работает через бэк. Ни xray, ни telemt, ни Reality не трогаются — фронт ничего не расшифровывает.</p>
+      <h3>🔀 Двойной прыжок</h3>
+      <p class=mut style="line-height:1.6;margin:0 0 4px">Подключения идут через сервер в России — так они работают стабильнее.</p>
+      <div id=hopPubBox></div>
+      <div class="msg" id=hopMsg></div>
+      <div id=hopListBox style="margin-top:12px"></div>
+      <details id=hopAddBox style="margin:14px 0 0">
+        <summary style="cursor:pointer;font-weight:600;padding:10px;background:color-mix(in srgb,var(--card2) 40%,transparent);border:1px solid var(--br);border-radius:8px;color:var(--acc)">➕ Добавить сервер в России</summary>
+        <div style="margin-top:12px;padding:12px;background:color-mix(in srgb,var(--card2) 20%,transparent);border:1px solid var(--br);border-radius:8px">
+          <div style="display:flex;gap:8px;flex-wrap:wrap">
+            <input id=hopName placeholder="Название (например: Москва)" maxlength=40 style="flex:1;min-width:170px">
+            <input id=hopIp placeholder="IP-адрес сервера" maxlength=64 style="flex:1;min-width:170px">
+          </div>
+          <label class=fldlbl for=hopSshPass style="margin-top:8px">Пароль root от сервера</label>
+          <input id=hopSshPass type=password placeholder="Пароль нужен только для установки" style="width:100%;max-width:100%;box-sizing:border-box" autocomplete=new-password>
+          <div class=mut style="font-size:12px;margin-top:4px">Можно оставить пустым — установишь вручную из карточки.</div>
+          <details style="margin-top:10px">
+            <summary style="cursor:pointer;font-size:13px;color:var(--acc)">Дополнительно: порты, SSH, тип соединения</summary>
+            <div style="margin-top:8px">
+              <label class=fldlbl for=hopPorts>Порты (через запятую)</label>
+              <input id=hopPorts placeholder="443, 7443" maxlength=512 autocomplete=off>
+              <label class=fldlbl for=hopUdpPorts style="margin-top:8px">UDP-порты (необязательно)</label>
+              <input id=hopUdpPorts placeholder="28450" maxlength=512 autocomplete=off>
+              <label class=fldlbl for=hopTunMode style="margin-top:8px">Тип соединения</label>
+              <select id=hopTunMode style="width:100%;max-width:100%;min-width:0;box-sizing:border-box">
+                <option value=awg>Обычный — подходит почти всегда</option>
+                <option value=vless>Только TCP — запасной вариант</option>
+              </select>
+              <label class=fldlbl for=hopSshUser style="margin-top:8px">SSH-логин и порт</label>
+              <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center">
+                <input id=hopSshUser value=root placeholder="SSH-логин" style="width:120px" autocomplete=off>
+                <input id=hopSshPort type=number min=1 max=65535 value=22 title="SSH-порт" style="width:90px">
+              </div>
+              <div style="margin-top:10px;display:flex;gap:8px;flex-wrap:wrap">
+                <button class=sec onclick=hopPreview()>Проверить адрес</button>
+              </div>
+              <div id=hopPrevBox style="margin-top:10px"></div>
+            </div>
+          </details>
+          <div style="margin-top:10px;display:flex;gap:8px;flex-wrap:wrap">
+            <button class=ok onclick=hopAdd()>Добавить сервер</button>
+          </div>
+          <div id=hopAddBoot style="margin-top:8px;font-size:13px"></div>
+          <div class=msg id=hopAddMsg></div>
+        </div>
+      </details>
+      <details id=hopExpertBox class="hop-expert">
+        <summary>⚙ Для опытных</summary>
+        <div class="hop-expert-body">
+          <div id=hopExpertTech></div>
       <details class=expl><summary>Объяснить простым языком</summary><div>
         <p><b>Что нужно:</b> любой чистый RU-VPS с root-SSH (или умением вставить одну команду). Установка обратима: «Удалить» снимает службу и правила с фронта.</p>
         <p><b>Какую боль лечит?</b> Telegram-прокси и VPN-порты, торчащие напрямую из-за рубежа, провайдеры начинают «резать». Клиенты жалуются: «не подключается». Двойной прыжок прячет вход: клиент подключается к дешёвому серверу <b>в России</b>, а тот незаметно пересылает трафик на твой основной зарубежный сервер.</p>
@@ -3590,40 +3680,6 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
         <p><b>Это безопасно?</b> Да. Фронт только пересылает зашифрованный трафик и ничего не может подсмотреть: расшифровка — только на твоём основном сервере. Обратный путь бэка на фронт — отдельный туннель со своей ключевой парой (файл hop_tunnel.json, входит в меру приватного #549): именно он, а не MASQUERADE, не даёт бэку спалиться ответным трафиком.</p>
         <p><b>Новичку:</b> пока всё работает и из РФ — эту вкладку можно не трогать. Открывай, когда клиенты начнут сообщать о проблемах с подключением.</p>
       </div></details>
-      <div id=hopPubBox></div>
-      <div id=hopListBox style="margin-top:12px"></div>
-      <details id=hopAddBox style="margin:14px 0 0">
-        <summary style="cursor:pointer;font-weight:600;padding:10px;background:color-mix(in srgb,var(--card2) 40%,transparent);border:1px solid var(--br);border-radius:8px;color:var(--acc)">➕ Добавить фронт</summary>
-        <div style="margin-top:12px;padding:12px;background:color-mix(in srgb,var(--card2) 20%,transparent);border:1px solid var(--br);border-radius:8px">
-          <div style="display:flex;gap:8px;flex-wrap:wrap">
-            <input id=hopName placeholder="Имя (например: Москва-1)" maxlength=40 style="flex:1;min-width:170px">
-            <input id=hopIp placeholder="IPv4 фронта (без порта)" maxlength=64 style="flex:1;min-width:170px">
-          </div>
-          <label class=fldlbl for=hopPorts>Порты ретрансляции (через запятую; до 64; фронтов должен слушать то же, что и ссылки — подставлены автоматически)</label>
-          <input id=hopPorts placeholder="443, 7443" maxlength=512 autocomplete=off>
-          <label class=fldlbl for=hopUdpPorts style="margin-top:8px">UDP-порты (WireGuard/AmneziaWG/Hysteria2 — релей перекладывает и датаграммы; оставь пустым, если UDP-входов нет)</label>
-          <input id=hopUdpPorts placeholder="28450" maxlength=512 autocomplete=off>
-          <label class=fldlbl for=hopTunMode style="margin-top:8px">Нога до бэка: AmneziaWG несёт tcp и udp; vless-reverse — только tcp, udp всё равно везёт AmneziaWG. Выбор при поднятии, перекид — у живого фронта</label>
-          <select id=hopTunMode style="width:100%;max-width:100%;min-width:0;box-sizing:border-box">
-            <option value=awg>AmneziaWG — tcp и udp</option>
-            <option value=vless>vless-reverse — только tcp</option>
-          </select>
-          <label class=fldlbl for=hopSshUser style="margin-top:8px">SSH-доступ к фронту: если заполнить, панель сама создаст фронт и сразу установит релей</label>
-          <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center">
-            <input id=hopSshUser value=root placeholder="SSH-логин" style="width:120px" autocomplete=off>
-            <input id=hopSshPort type=number min=1 max=65535 value=22 title="SSH-порт" style="width:90px">
-            <input id=hopSshPass type=password placeholder="SSH-пароль фронта (однократно)" style="flex:1;min-width:220px" autocomplete=new-password>
-          </div>
-          <div class=mut style="font-size:12px;margin-top:6px">Пароль нужен только для установки ключа панели: он не сохраняется и стирается из формы сразу после запуска. Оставь пустым — получишь готовую команду curl для ручной установки.</div>
-          <div style="margin-top:8px;display:flex;gap:8px;flex-wrap:wrap">
-            <button onclick=hopPreview()>Предпросмотр</button>
-            <button class=sec onclick=hopAdd()>Создать фронт</button>
-          </div>
-          <div id=hopPrevBox style="margin-top:10px"></div>
-          <div id=hopAddBoot style="margin-top:8px;font-size:13px"></div>
-          <div class=msg id=hopAddMsg></div>
-        </div>
-      </details>
       <details id=hopEgressBox style="margin:14px 0 0">
         <summary style="cursor:pointer;font-weight:600;padding:10px;background:color-mix(in srgb,var(--card2) 40%,transparent);border:1px solid var(--br);border-radius:8px;color:var(--acc)">🌍 Адрес выхода клиентов (вход на одном IP, наружу — на другом)</summary>
         <div style="margin-top:12px;padding:12px;background:color-mix(in srgb,var(--card2) 20%,transparent);border:1px solid var(--br);border-radius:8px">
@@ -3648,7 +3704,8 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
           </div></details>
         </div>
       </details>
-      <div class="msg" id=hopMsg></div>
+        </div>
+      </details>
     </div>
   </div>
 
@@ -5193,7 +5250,27 @@ async function mvFinishBtn(){
   }catch(e){ setMsg('mvMsg',e.message,'err',true); }
   await loadMv();
 }
-async function loadHop(){
+let _hopDnsTimer=null, _hopDnsTries=0;
+function hopDnsStop(){
+  if(_hopDnsTimer){ clearTimeout(_hopDnsTimer); _hopDnsTimer=null; }
+  _hopDnsTries=0;
+}
+function hopDnsFollow(){
+  const dns=hopData&&hopData.dns;
+  if(!(dns&&(dns.pending||dns.refreshing))){ hopDnsStop(); return; }
+  if(_hopDnsTimer) return;
+  if(_hopDnsTries>=10){ hopDnsStop(); return; }
+  _hopDnsTimer=setTimeout(async function(){
+    _hopDnsTimer=null;
+    if(document.hidden){ hopDnsFollow(); return; }
+    const act=document.querySelector('.tabs button.active');
+    if(!act||act.dataset.tab!=='hop'){ _hopDnsTries=0; return; }
+    _hopDnsTries++;
+    await loadHop(true);
+  },1500);
+}
+async function loadHop(noEgress){
+  const egressP = noEgress ? null : hopEgressLoad();
   try{ hopData = await api('/api/hop/list'); }
   catch(e){ hopData = null; }
   renderHop();
@@ -5201,7 +5278,8 @@ async function loadHop(){
   if(p && !p.value && hopData && hopData.suggest_ports) p.value=hopData.suggest_ports.join(', ');
   const u=$('hopUdpPorts');
   if(u && !u.value && hopData && hopData.suggest_udp_ports) u.value=hopData.suggest_udp_ports.join(', ');
-  hopEgressLoad();
+  hopDnsFollow();
+  if(egressP) await egressP;
 }
 // ---- Адрес выхода клиентов: вход на одном адресе, наружу на другом ----
 let hopEgress=null;
@@ -5260,17 +5338,24 @@ function hopBadge(state,tokLeft,tokAlive){
   return '<span class=badge style="display:inline-block;padding:2px 8px;border-radius:999px;font-size:12px;background:rgba(248,81,73,.15)">'+esc(state)+'</span>';
 }
 function hopPendingBox(x){
-  return '<details style="margin-top:8px"><summary style="cursor:pointer;font-size:13px;color:var(--acc)">⚙ установить фронт: SSH в один клик или одна команда на фронте</summary>'
-    +'<div style="padding:8px 4px 0">'
-    +'<div id="hopAct_'+x.id+'"><button class="sec tiny" onclick="hopRelink(\''+jsStr(x.id)+'\')">🔗 Выдать команду установки (curl | sh)</button> <span class=mut style="font-size:12px">— или через SSH:</span></div>'
-    +'<div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:8px;align-items:center">'
+  return '<div class="hop-prog" style="margin-top:10px">'
+    +'<div style="font-weight:600;font-size:13px">Установить сервер</div>'
+    +'<div class=mut style="font-size:12.5px;margin:3px 0 8px;line-height:1.45">Введи пароль root — панель всё установит. Пароль нужен один раз.</div>'
+    +'<div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center">'
+    +'<input id="hopP_'+x.id+'" type=password placeholder="Пароль root" style="flex:1;min-width:180px" autocomplete=new-password>'
+    +'<button class="ok tiny" onclick="hopSsh(\''+jsStr(x.id)+'\')">Установить</button></div>'
+    +'<details style="margin-top:8px"><summary style="cursor:pointer;font-size:12.5px;color:var(--acc)">Дополнительно</summary>'
+    +'<div style="padding:8px 2px 0">'
+    +'<div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center">'
     +'<input id="hopU_'+x.id+'" value="root" placeholder="SSH-логин" style="width:110px" autocomplete=off>'
     +'<input id="hopSP_'+x.id+'" type=number min=1 max=65535 value=22 style="width:80px" title="SSH-порт">'
-    +'<input id="hopP_'+x.id+'" type=password placeholder="SSH-пароль" style="width:170px" autocomplete=new-password>'
-    +'<button class=tiny onclick="hopSsh(\''+jsStr(x.id)+'\')">⚡ Установить по SSH</button></div>'
+    +'<span class=mut style="font-size:12px">SSH-логин и порт</span></div>'
+    +'<div id="hopAct_'+x.id+'" style="margin-top:8px"><button class="sec tiny" onclick="hopRelink(\''+jsStr(x.id)+'\')">Выдать команду для ручной установки</button> <span class=mut style="font-size:12px">— если пароля нет</span></div>'
+    +'<div style="margin-top:6px">'+hopBadge(x.state,x.tok_left||0,x.tok_alive)+'</div>'
+    +'<div class=mut style="font-size:12px;margin-top:6px">На сервере должны быть открыты порты ['+esc((x.ports||[]).join(', '))+'] по TCP'+((x.udp_ports||[]).length?(' и ['+esc(x.udp_ports.join(', '))+'] по UDP'):'')+'.</div>'
+    +'</div></details>'
     +'<div id="hopBoot_'+x.id+'" style="margin-top:8px;font-size:13px"></div>'
-    +'<div class=mut style="font-size:12px;margin-top:6px">SSH-пароль нужен однократно (для установки ключа панели), нигде не сохраняется. Не забудь открыть порты ['+esc((x.ports||[]).join(', '))+'] по TCP'+((x.udp_ports||[]).length?(' и ['+esc(x.udp_ports.join(', '))+'] по UDP'):'')+' в security group облака фронта.</div>'
-    +'</div></details>';
+    +'</div>';
 }
 function hopTransportBox(){
   // #680: контроль UDP-транспортов прыжка. Пока карточка говорила про прыжок целым
@@ -5469,7 +5554,7 @@ function hopSecAlarms(d){
   let fronts = false;
   hops.forEach(function(x){ if(x && x.state === 'active') fronts = true; });
   // ── «Куда сейчас ходят подписчики»: зона, имена, весть о смене адреса ──
-  if(dns.readable === false) add('addr', 'bad', dns.why||'зону не прочитали');
+  if(dns.readable === false && !dns.pending) add('addr', 'bad', dns.why||'зону не прочитали');
   if((dns.offenders||[]).length) add('addr', 'bad', 'имена ведут не туда');
   if(dns.holder && dns.holder.ok === false) add('addr', 'bad', 'держатель фронта не найден');
   if(push.ts && push.cool) add('addr', 'bad', 'весть о смене адреса не расходилась');
@@ -5852,27 +5937,181 @@ function backHealthBox(){
     +'</div>'
     +'</div>';
 }
+function hopFrontMain(d){
+  const hops=Array.isArray(d&&d.hops)?d.hops:[];
+  const cur=String((d&&d.hop_public_host)||'').trim().toLowerCase();
+  if(cur){
+    const hit=hops.filter(function(x){
+      if(!x) return false;
+      return String(x.front_ip||'').trim().toLowerCase()===cur
+        || String(x.name||'').trim().toLowerCase()===cur;
+    });
+    if(hit.length) return hit[0];
+  }
+  const act=hops.filter(function(x){ return x&&x.state==='active'; });
+  const clean=act.filter(function(x){
+    if(x.beat_stale) return false;
+    const lc=(x.last_check&&x.last_check.tcp_down)||[];
+    const tg=x.tcp_gap||{};
+    if((lc||[]).length) return false;
+    if((tg.missing||[]).length||(tg.down||[]).length) return false;
+    return true;
+  });
+  const pool=clean.length?clean:act;
+  pool.sort(function(a,b){
+    const ta=String((a.last_check&&a.last_check.ts)||'');
+    const tb=String((b.last_check&&b.last_check.ts)||'');
+    if(ta===tb) return 0;
+    return ta<tb?1:-1;
+  });
+  return pool[0]||null;
+}
+function hopIsCurFront(x,cur){
+  const c=String(cur||'').trim().toLowerCase();
+  if(!c||!x) return false;
+  return String(x.front_ip||'').trim().toLowerCase()===c
+    || String(x.name||'').trim().toLowerCase()===c;
+}
+function hopSimpleStatus(d,best){
+  const s=(d&&d.status)||{};
+  const cur=String((d&&d.hop_public_host)||'').trim();
+  const hops=Array.isArray(d&&d.hops)?d.hops:[];
+  const pending=hops.filter(function(x){ return x&&x.state==='pending'; })[0]||null;
+  const act=hops.filter(function(x){ return x&&x.state==='active'; });
+  if(s.state==='MAINTENANCE')
+    return {ic:'⏸',lv:'warn',title:'Прыжок на паузе',
+      text:'Подключения сейчас идут напрямую через основной сервер.',
+      btn:{label:'⚙ Настройки паузы',fn:"hopOpenExpert('hopgrp_auto')",cls:'sec'}};
+  if(s.state==='BLOCKED')
+    return {ic:'⛔',lv:'bad',title:'Сервер в России недоступен',
+      text:'Сейчас через него не подключиться. Выключи прыжок или посмотри подробности.',
+      btn:cur?{label:'⏸ Выключить прыжок',fn:"hopSetPublic('')",cls:'sec'}
+             :{label:'⚙ Что делать',fn:'hopOpenExpert()',cls:'sec'}};
+  if(s.state==='FAILOVER')
+    return {ic:'🟠',lv:'bad',title:'Прыжок выключен автоматически',
+      text:'Подключения вернулись напрямую через основной сервер.',
+      btn:best?{label:'▶ Попробовать снова',fn:"hopFrontUse('"+jsStr(best.front_ip)+"')",cls:'ok'}
+               :{label:'⚙ Что делать',fn:'hopOpenExpert()',cls:'sec'}};
+  if(s.state==='RECOVERING')
+    return {ic:'🔄',lv:'warn',title:'Переключаю…',
+      text:'Подожди полминуты и обнови вкладку.',btn:null};
+  if(cur){
+    if(s.state==='DEGRADED')
+      return {ic:'🟡',lv:'warn',title:'Прыжок включён, но есть проблема',
+        text:'Часть проверок не проходит. Подробности — ниже.',
+        btn:{label:'⏸ Выключить прыжок',fn:"hopSetPublic('')",cls:'sec'}};
+    return {ic:'🟢',lv:'ok',title:'Прыжок включён',
+      text:'Подключения идут через сервер в России.',
+      btn:{label:'⏸ Выключить прыжок',fn:"hopSetPublic('')",cls:'sec'}};
+  }
+  if(act.length&&best){
+    return {ic:'⚪',lv:'warn',title:'Всё готово',
+      text:'Сервер в России настроен — можно включать.',
+      btn:{label:'▶ Включить прыжок',fn:"hopFrontUse('"+jsStr(best.front_ip)+"')",cls:'ok'}};
+  }
+  if(pending){
+    const pid=jsStr(pending.id);
+    return {ic:'⏳',lv:'warn',title:'Сервер ещё не установлен',
+      text:'Введи пароль root в карточке ниже — панель всё установит.',
+      btn:{label:'⚙ Перейти к установке',fn:"hopOpenInstall('"+pid+"')",cls:'ok'}};
+  }
+  return {ic:'⚙',lv:'',title:'Прыжок не настроен',
+    text:'Добавь сервер в России — это займёт пару минут.',
+    btn:{label:'➕ Добавить сервер',fn:'hopOpenAdd()',cls:'ok'}};
+}
+function hopSimpleProblems(d,AL){
+  const out=[];
+  const add=function(t){ t=String(t||'').trim(); if(t&&out.indexOf(t)<0) out.push(t); };
+  const tn=(d&&d.tun)||{};
+  const bad=function(id){ return !!(AL&&AL[id]&&AL[id].lvl==='bad'); };
+  if(bad('addr')) add('Адреса для подключения настроены неправильно.');
+  if(bad('inb')) add('Часть подключений не проходит через сервер в России.');
+  if(bad('back')) add('Основной сервер работает не полностью.');
+  if(bad('auto')) add('Автоматическое переключение не сработало.');
+  if(tn.ok===false) add('Связь между серверами нарушена.');
+  const hops=Array.isArray(d&&d.hops)?d.hops:[];
+  hops.forEach(function(x){
+    if(!x||!x.id) return;
+    if(bad(x.id)) add('Сервер «'+(x.name||x.front_ip||'без названия')+'» требует внимания.');
+  });
+  return out;
+}
+function hopOpenExpert(grpId){
+  const box=$('hopExpertBox');
+  if(box) box.open=true;
+  if(grpId){
+    const g=document.getElementById(grpId);
+    if(g) g.open=true;
+  }
+  if(box&&box.scrollIntoView){
+    try{ box.scrollIntoView({behavior:'smooth',block:'start'}); }catch(e){}
+  }
+}
+function hopOpenAdd(){
+  const box=$('hopAddBox');
+  if(box){
+    box.open=true;
+    if(box.scrollIntoView){
+      try{ box.scrollIntoView({behavior:'smooth',block:'start'}); }catch(e){}
+    }
+  }
+  const ip=$('hopIp');
+  if(ip) setTimeout(function(){ try{ ip.focus(); }catch(e){} },150);
+}
+function hopOpenInstall(id){
+  const pp=$('hopP_'+id);
+  if(!pp) return;
+  if(pp.scrollIntoView){
+    try{ pp.scrollIntoView({behavior:'smooth',block:'center'}); }catch(e){}
+  }
+  setTimeout(function(){ try{ pp.focus(); }catch(e){} },150);
+}
 function renderHop(){
   const pub=$('hopPubBox'), lb=$('hopListBox');
   if(!pub||!lb) return;
   if(!hopData){ lb.innerHTML='<span class=mut>не удалось загрузить список фронтов</span>'; return; }
   const cur = hopData.hop_public_host||'';
-  // Выпуск 2.17.99 (слово хозяина 07.11: «вкладка стала очень загруженной и
-  // перестала быть дружелюбной, даже мне теперь в ней сложно ориентироваться»).
-  // Замер реальными байтами: здоровый снимок с одним фронтом печатал 44 видимые
-  // строки, 3620 символов, 16 кнопок — и ни одной свёрнутой. Детали уехали в
-  // четыре группы; наверху остались вердикт, аварийный откат и ПОЛОСА
-  // результатов ручек: строки `class=msg` нарочно вне свёрнутых тел, иначе
-  // нажатая кнопка молчала бы там, где её ответ обязаны видеть (#751).
-  // Ничего не удалено: каждая прежняя фраза достижима, а `hopPubMsg` осталось
-  // последним — на него опирается граница фрагмента в приборе cc54.
   const AL = hopSecAlarms(hopData);
   const grp = function(id,name,cap,html){ const q=AL[id]||{}; return hopGroup(id,name,cap,html,q.lvl||'',q.word||''); };
-  // именованный контейнер куска (#63): третий вид пересаживает целые части по
-  // имени, а не по порядку детей в строке — порядок легко сменить, и тогда
-  // чужие слова встали бы не в свою секцию. Пустой кусок не оборачивается,
-  // чтобы свёрнутая группа не рождалась с пустым телом.
   const named = function(id,html){ return html?('<div id='+id+'>'+html+'</div>'):''; };
+  const hops = hopData.hops||[];
+  const tn = hopData.tun||{};
+  const best = hopFrontMain(hopData);
+  const S = hopSimpleStatus(hopData,best);
+  const problems = hopSimpleProblems(hopData,AL);
+  if(problems.length && S.lv==='ok'){
+    S.ic='🟡'; S.lv='warn'; S.title='Прыжок включён, но есть проблема';
+    S.text='Часть проверок не проходит. Смотри подробности ниже.';
+  }
+  const frontName = best?((best.name?(best.name+' · '):'')+(best.front_ip||'')):(cur?cur:'пока нет');
+  const frontOn = !!cur;
+  const frontWait = !cur && hops.some(function(x){ return x&&(x.state==='active'||x.state==='pending'); });
+  const scheme = '<div class="hop-scheme">'
+    +'<div class="hop-node on"><span class="hop-node-ic">💻</span><div><b>Вы</b><small>телефон или компьютер</small></div></div>'
+    +'<div class="hop-arrow">→</div>'
+    +'<div class="hop-node'+(frontOn?' on':(frontWait?' wait':''))+'"><span class="hop-node-ic">🛡️</span><div><b>Сервер в России</b><small>'+esc(frontName)+'</small></div></div>'
+    +'<div class="hop-arrow">→</div>'
+    +'<div class="hop-node on"><span class="hop-node-ic">🖥️</span><div><b>Основной сервер</b><small>'+esc(hopData.back_ip||'адрес не прочитан')+'</small></div></div>'
+    +'</div>';
+  let probHtml='';
+  if(problems.length){
+    probHtml='<div class="hop-problem"><div style="font-weight:700;margin-bottom:3px">⚠ Что требует внимания</div>'
+      +problems.map(function(t){ return '<div class="hop-problem-row">• '+esc(t)+'</div>'; }).join('')
+      +'<div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:8px">'
+      +'<button class="sec tiny" onclick="hopOpenExpert()">Показать подробности</button>'
+      +(tn.ok===false?('<button class="sec tiny" onclick="hopTunFix()">Исправить связь</button>'):'')
+      +'</div></div>';
+  }
+  const btnHtml = S.btn
+    ?('<div><button class="'+S.btn.cls+'" style="font-size:14px;padding:8px 16px" onclick="'+S.btn.fn+'">'+S.btn.label+'</button></div>')
+    :'';
+  // hopPubMsg остаётся последним внутри hopPubBox — на это опирается граница фрагмента в приборе cc54.
+  pub.innerHTML='<div class="hop-simple">'
+    +scheme
+    +'<div class="hop-state '+(S.lv||'')+'"><span class="hop-state-ic">'+S.ic+'</span><div><b>'+esc(S.title)+'</b><div class="hop-state-text">'+esc(S.text)+'</div></div></div>'
+    +btnHtml+probHtml
+    +'<div class="msg" id=hopPubMsg></div>'
+    +'</div>';
   const addrBody = '<div style="font-weight:600;margin-bottom:4px">🌍 Публичный адрес для ссылок</div>'
     +'<div class=mut style="font-size:12.5px;margin-bottom:8px;max-width:820px">Все ссылки подписчикам (vless/reality-ссылки, tg://proxy, страницы /sub) будут указывать на этот адрес вместо домена бэка. SNI, сертификаты и прикрытия НЕ меняются — TLS по-прежнему терминируется на бэке, фронт только пересылает пакеты. Сейчас: '+(cur?('ссылки идут на <b>'+esc(cur)+'</b>'):'одиночный хоп (домен/IP этого сервера)')+'.</div>'
     +'<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">'
@@ -5892,22 +6131,6 @@ function renderHop(){
     +(hopHolderLine(hopData.dns))
     +(hopData.dns?('<div style="margin-top:6px"><button class="sec tiny" onclick="hopDnsRepeat()">🔁 Переложить имена</button> <span class=mut style="font-size:12px">повтор DNS-шага по текущему слову: со словом — на фронт, без слова — на бэк; входы и релей не трогает</span></div>'):'')
     +hopDnsChoiceBox();
-  pub.innerHTML='<div style="margin-top:12px;border:1px solid var(--br);border-radius:10px;padding:12px;background:color-mix(in srgb,var(--card2) 30%,transparent)">'
-    +(hopVerdictRow())
-    +(((hopData.hops||[]).length)
-      ?('<div id=hopRollBox style="margin-top:10px;padding:8px 10px;border:1px dashed var(--err);border-radius:8px;display:flex;gap:10px;align-items:center;flex-wrap:wrap">'
-        +'<button class="sec" style="border-color:var(--err);color:var(--err)" onclick=hopRollback()>🛑 Аварийный откат на бэк</button>'
-        +'<span class=mut style="font-size:12px">снимет слово прыжка и вернёт ВСЕ имена ссылок на бэк — на тот адрес, который фронт держит в релее. Фронт и держатель адреса остаются на месте.</span></div>')
-      :'')
-    +grp('addr','🌍 Куда сейчас ходят подписчики','адрес в ссылках, имена зоны, весть о смене',addrBody)
-    +grp('auto','Фронт, сторож и пауза','что панель делает сама, если фронт замолчит',
-         named('hopStatBox',hopStatusBar())+named('hopCareBox',hopCareBox())+named('hopGuardBox',hopGuardBox()))
-    +grp('inb','Входы, порты и транспорты','кто едет через фронт, а кто звонится прямо на бэк',hopInbBox()+hopTransportBox()+hopEpBox()+hopMuxBox())
-    +grp('back','Адреса бэка','жив ли основной сервер по каждому адресу и кто следующий',backHealthBox())
-    +'<div class="hopstrip"><div class=msg id=hopMaintMsg></div><div class=msg id=hopInbMsg></div><div class=msg id=hopDnsChoiceMsg></div><div class=msg id=backHealthMsg></div></div>'
-    +'<div class=msg id=hopPubMsg></div></div>';
-  const hops = hopData.hops||[];
-  const tn = hopData.tun||{};
   let tunLine='';
   if(hops.length || tn.ok===false){
     tunLine='<div style="font-size:12.5px;margin-top:10px">'
@@ -5917,35 +6140,36 @@ function renderHop(){
       +(hops.length?('<div style="margin-top:6px"><button class="sec tiny" onclick="hopTunFix()">Починить туннель</button></div>'):'')
       +'</div>';
   }
+  let tech='';
+  tech+=hopVerdictRow();
+  if(hops.length)
+    tech+='<div id=hopRollBox style="margin-top:10px;padding:8px 10px;border:1px dashed var(--err);border-radius:8px;display:flex;gap:10px;align-items:center;flex-wrap:wrap">'
+      +'<button class="sec" style="border-color:var(--err);color:var(--err)" onclick=hopRollback()>🛑 Аварийный откат на бэк</button>'
+      +'<span class=mut style="font-size:12px">снимет слово прыжка и вернёт ВСЕ имена ссылок на бэк — на тот адрес, который фронт держит в релее. Фронт и держатель адреса остаются на месте.</span></div>';
+  tech+=grp('addr','🌍 Куда сейчас ходят подписчики','адрес в ссылках, имена зоны, весть о смене',addrBody);
+  tech+=grp('auto','Фронт, сторож и пауза','что панель делает сама, если фронт замолчит',
+    named('hopStatBox',hopStatusBar())+named('hopCareBox',hopCareBox())+named('hopGuardBox',hopGuardBox()));
+  tech+=grp('inb','Входы, порты и транспорты','кто едет через фронт, а кто звонится прямо на бэк',hopInbBox()+hopTransportBox()+hopEpBox()+hopMuxBox());
+  tech+=grp('back','Адреса бэка','жив ли основной сервер по каждому адресу и кто следующий',backHealthBox());
+  tech+='<div class="hopstrip"><div class=msg id=hopMaintMsg></div><div class=msg id=hopInbMsg></div><div class=msg id=hopDnsChoiceMsg></div><div class=msg id=backHealthMsg></div></div>';
+  if(tunLine) tech+='<div id=hopTunBox>'+tunLine+'</div>';
+  const techBox=$('hopExpertTech');
+  if(techBox) techBox.innerHTML=tech;
   let h='';
   if(!hops.length){
-    h='<div id=hopFrontsBox><div class=mut style="margin-top:12px">Фронтов пока нет — добавь ниже. Без фронтов панель работает как обычно.</div></div>';
+    h='<div id=hopFrontsBox><div class=mut style="margin-top:12px">Серверов в России пока нет.</div></div>';
   } else {
-    h='<div id=hopFrontsBox><div style="font-weight:600;margin-top:14px;margin-bottom:4px">Фронты</div>';
-    h+=hops.map(x=>{
+    h='<div id=hopFrontsBox><div style="font-weight:600;margin-top:14px;margin-bottom:4px">Серверы в России</div>';
+    h+=hops.map(function(x){
       const lc=(x.last_check&&x.last_check.ts)?('<div class=mut style="font-size:12px;margin-top:4px">проба '+fmtZ(x.last_check.ts,'t')+': TCP открыт '+((x.last_check.tcp_up||[]).join(', ')||'—')+((x.last_check.tcp_down||[]).length?(' · закрыт '+x.last_check.tcp_down.join(', ')):'')+(((x.last_check.udp_up||[]).length||(x.last_check.udp_closed||[]).length||(x.last_check.udp_down||[]).length||(x.last_check.udp_unknown||[]).length)?(' · UDP живой путь '+(((x.last_check.udp_up||[]).concat(x.last_check.udp_closed||[])).join(', ')||'—')+((x.last_check.udp_closed||[]).length?(' (из них без слушателя '+x.last_check.udp_closed.join(', ')+')'):'')+((x.last_check.udp_down||[]).length?(' · молчит '+x.last_check.udp_down.join(', ')):'')+((x.last_check.udp_unknown||[]).length?(' · не меряется '+x.last_check.udp_unknown.join(', ')):'')):'')+'</div>'):'';
-      // #716: стук смотрителя фронта — жив ли он и когда стучал. Порог судит панель
-      // (`beat_stale`), карточка только красит; у ещё не установленного фронта стука
-      // нет по делу, и строки нет.
       const bt=(x.state==='active')?(x.beat_stale
         ?'<div class=err style="font-size:12px;margin-top:4px">🫀 стук смотрителя: молчит '+Math.max(2,Math.round((x.beat_age||0)/60))+' мин — служба на фронте или канал до панели умер; клиентов это ещё не роняет (фронт уходит напрямую сам)</div>'
         :'<div class=mut style="font-size:12px;margin-top:4px">🫀 стук смотрителя: '+(x.beat_age==null?'ни одного не было — смотритель на фронте не установлен или ещё не стучал':Math.max(0,Math.round(x.beat_age))+' с назад')+'</div>')
         :'';
-      // #701: TCP-книга релея: какой вход заведён ПОСЛЕ установки и не попал
-      // в релей. Числа называет панель, карточка только красит строку.
       const tg=x.tcp_gap;
-      // #702: закрытый пробой порт книги — тоже красная строка, не только
-      // недостающий: «покрыто» без ответа фронта значит мёртвый путь.
       const tgline=(!tg)?'':('<div class="'+(((tg.missing||[]).length||(tg.down||[]).length)?'err':'mut')+'" style="font-size:12px;margin-top:4px">🧭 TCP-книга: '+esc(tg.why||'')+'</div>');
-      // #704: входы, которых в счёте нет. Это справка, а не тревога: петлевой
-      // вход подписчик не набирает, вход за развилкой идёт числом 443 — релеить
-      // такие числа незачем, и краснеть из-за них карточка не должна.
       const tgskip=(!tg||!(tg.skipped||[]).length)?'':('<div class=mut style="font-size:12px;margin-top:2px">↳ вне счёта: '+esc((tg.skipped||[]).map(s=>s.port+' '+s.proto+' — '+s.why).join('; '))+'</div>');
       const ud=(x.udp_ports&&x.udp_ports.length)?('<span class=mut style="font-size:12.5px">UDP: '+esc(x.udp_ports.join(', '))+'</span>'):'';
-      // #661, #121: фронт сам измеряет свой адрес наружу и приносит его в стуке.
-      // Судит окно последних стуков и БОЛЬШИНСТВО, а не «три одинаковых подряд»:
-      // облако качает выходом .88/.89/.88, и прежнего условия переезд не досчитал
-      // бы никогда. Числа окна, провайдера и вердикт называет панель (`addr_witness`).
       const aw=x.addr_witness||null;
       const fm=(x.state!=='active')?'':(x.front_measured&&x.front_measured!==x.front_ip)
         ?('<div class=err style="font-size:12px;margin-top:4px">фронт наружу виден как <code>'+esc(x.front_measured)+'</code>, а записан <code>'+esc(x.front_ip)+'</code>'
@@ -5953,10 +6177,6 @@ function renderHop(){
           +'</div>')
         :(x.front_measured?''
           :'<div class=mut style="font-size:12px;margin-top:4px">смотритель фронта не приносит измеренный адрес (#661): переставь фронт, и панель сама подхватит его смену</div>');
-      // #124: карточка обязана назвать ОБОИХ свидетелей адреса и сказать, чего им не
-      // досчиталось. Пока она молчала, хозяин на бою шесть раз набивал новый адрес в
-      // слове прыжка и шесть раз читал «ни один фронт его не имеет», не зная, что
-      // панель тот адрес уже знает из стука и от облака машины.
       const awwords=(!aw)?'':(aw.words||[]).map(function(w){return '<div class=mut style="font-size:11.5px;margin-top:2px">↳ '+esc(w)+'</div>';}).join('');
       const awneed=(!aw||!(aw.need||[]).length)?'':('<div class=mut style="font-size:11.5px;margin-top:2px">чего ждёт автоматика: '+esc((aw.need||[]).join(' · '))+'</div>');
       const awred=!!aw&&(aw.disagree||(aw.candidates||[]).length||(!aw.bound&&!(aw.hist_n>0))||(aw.prov&&aw.prov!==aw.front_ip)||(aw.lead&&aw.lead!==aw.front_ip));
@@ -5964,28 +6184,11 @@ function renderHop(){
       const mv=(x.front_moved_ts&&x.front_move_note)
         ?('<div class="'+(x.front_move_ok?'mut':'err')+'" style="font-size:12px;margin-top:4px">переезд '+fmtZ(x.front_moved_ts,'t')+': '+esc(x.front_move_note)+'</div>')
         :'';
-      // #661 приращение 3: вчерашний адрес бэка в env фронта — это мёртвая аварийная
-      // ветка `dir`. Перекладывает его сам фронт по двум свидетелям, карточка лишь
-      // называет расхождение и говорит, что она с ним не делает.
       const be=(x.state!=='active'||!x.back_env_stale)?''
         :('<div class=err style="font-size:12px;margin-top:4px">аварийная ветка фронта смотрит на <code>'+esc(x.back_env||'')+'</code>, а бэк наружу <code>'+esc(hopData.back_ip||'')+'</code> — фронт переложит её сам, как только его ядро подтвердит адрес (#661)</div>');
-      // #731: слово прыжка не сказано, а фронт в книге активен — у оператора нет
-      // ни одной кнопки, чтобы отдать имена ЭТОМУ фронту: поле слова надо заполнять
-      // руками, хотя адрес панель уже знает (ступ/книга). Кнопка говорит слово сама.
       // Слово читается прямо из `hopData`: кусок карточки исполняется и отдельно
       // (прибор Р18), где `cur` объявления `renderHop` в поле зрения нет.
       const cur=(hopData.hop_public_host||'');
-      const useb=(x.state==='active'&&!cur&&x.front_ip)
-        ?('<div style="margin-top:8px;display:flex;gap:8px;align-items:flex-start;flex-wrap:wrap">'
-          +'<button class="ok tiny" onclick="hopFrontUse(\''+jsStr(x.front_ip)+'\')">▶ Вести имена подписчиков через этот фронт</button>'
-          +'<span class=mut style="font-size:12px;max-width:620px">слово прыжка сейчас не сказано — имена на бэке. Кнопка скажет словом адрес <code>'+esc(x.front_ip)+'</code>: панель передвинет A-записи имён включённых входов на фронт и перепроверит зону.</span></div>')
-        :'';
-      // #123: рука хозяина — применить НОВЫЙ адрес фронта. До этой кнопки переезд
-      // чинила только автоматика, а на бою 03.11 она была слепа (смотритель не мерил,
-      // облако качало выходом), и хозяин шесть раз слышал отказ на набранное в слове
-      // прыжка число. Поле предзаполнено адресом свидетеля, но редактируется: набрать
-      // можно и то, чего свидетели ещё не назвали, — панель тогда назовёт, почему она
-      // это берёт, и всё равно проверит живой пробе (#694).
       const aId='hopNewAddr_'+String(x.id||'').replace(/[^A-Za-z0-9_-]/g,'');
       const abbad=!!(aw&&aw.suggest&&aw.worthy===false);
       const abcap=(!aw||!aw.suggest)
@@ -6001,11 +6204,6 @@ function renderHop(){
           +'<button class="'+(abbad?'sec':'ok')+' tiny" onclick="hopApplyAddr(\''+jsStr(x.id)+'\',\''+jsStr(aId)+'\')">▶ Применить новый адрес фронта</button>'
           +'<span class="'+(abbad?'err':'mut')+'" style="font-size:12px;max-width:640px">'+abcap
             +' · панель перетащит запись, слово прыжка, держателя, имена ссылок и туннель через общие ворота ТЗ §8; на мёртвый адрес слово не ставится (#694).</span></div>');
-      // #97: «можно брать этот адрес или нет» — слово про списки и про ОБЛИК ответа
-      // на чужой звонок. Меряет панель, карточка только красит; результат живёт в
-      // HOP_PF по адресу, поэтому перерисовка вкладки его не съедает. Мера стучит
-      // числом: у слова-домена стука нет, и кнопка тут не нужна — панель ответила
-      // бы красным отказом на заведомо пустой вопрос.
       const pf=HOP_PF[String(x.front_ip||'')]||null;
       const isIp=/^\d+\.\d+\.\d+\.\d+$/.test(String(x.front_ip||''));
       let pfline='';
@@ -6022,8 +6220,6 @@ function renderHop(){
             +'<div class=mut style="font-size:11.5px;margin-top:2px">'+esc(v.note||'')+'</div>';
         }
       }
-      // §13 R1: нога до бэка. Слово читает книга (`tun_mode`), испорченное слово
-      // карточка показывает как есть — умолчание не должно выглядеть записанным.
       const tm=(String(x.tun_mode||'')==='vless')?'vless':'awg';
       const tw=(x.tun_mode_raw&&x.tun_mode_raw!==tm)
         ?('нога: '+hopTunSay(tm)+' · в книге «'+esc(String(x.tun_mode_raw))+'», читаю умолчание')
@@ -6031,29 +6227,40 @@ function renderHop(){
       const tbtn=(x.state!=='active')?''
         :('<button class="sec tiny" onclick="hopTunMode(\''+jsStr(x.id)+'\',\''+(tm==='vless'?'awg':'vless')+'\')">'
           +(tm==='vless'?'🧵 на AmneziaWG':'🧵 на vless')+'</button>');
-      // склейку ниже НЕ разрывать плюсом на конце строки: следующий плюс
-      // читается как унарный, от строки выходит NaN, и обёртки кнопок нет
-      return '<div style="border:1px solid var(--br);border-radius:10px;padding:10px;margin-top:8px">'
-        +'<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">'
-        +'<b>'+esc(x.name||'Фронт')+'</b><code style="font-size:13px">'+esc(x.front_ip)+'</code>'
-        +hopBadge(x.state,x.tok_left||0,x.tok_alive)
-        +'<span class=mut style="font-size:12.5px">порты: '+esc((x.ports||[]).join(', '))+'</span>'+ud
-        +'<span class=mut style="font-size:12.5px">🧵 '+tw+'</span>'
-        +'<span style="margin-left:auto;display:flex;gap:6px">'
-        +(isIp?('<button class="sec tiny" onclick="hopAddrCheck(\''+jsStr(x.front_ip)+'\')">🛡 Облик адреса</button>'):'')
-        +tbtn
+      const isCur=hopIsCurFront(x,cur);
+      const q=AL[x.id]||{};
+      let chip='';
+      if(x.state==='pending') chip='<span class="hop-chip warn">⏳ Не установлен</span>';
+      else if(x.state==='active'){
+        if(x.beat_stale||q.lvl==='bad') chip='<span class="hop-chip warn">⚠ Есть замечания</span>';
+        else if(isCur) chip='<span class="hop-chip ok">🟢 Работает</span>';
+        else chip='<span class="hop-chip ok">✅ Готов</span>';
+      } else chip='<span class="hop-chip bad">⚠ Проблема</span>';
+      let actions='';
+      if(x.state==='active'&&!isCur&&x.front_ip){
+        const lbl=cur?'Переключить на этот':'Включить через этот';
+        actions+='<button class="ok tiny" onclick="hopFrontUse(\''+jsStr(x.front_ip)+'\')">'+lbl+'</button>';
+      }
+      const actBtns='<div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-bottom:8px">'
         +'<button class="sec tiny" onclick="hopCheck(\''+jsStr(x.id)+'\')">Проверить</button>'
-        +'<button class="sec tiny" onclick="hopDel(\''+jsStr(x.id)+'\',\''+jsStr(x.front_ip)+'\')">Удалить</button></span></div>'
-        +grp(x.id,'Проверки и руки этого фронта','чем мерил панель по фронту и что можно сделать рукой',useb+ab+pfline+lc+bt+tgline+tgskip+fm+awline+be+mv)
+        +'<button class="sec tiny" onclick="hopDel(\''+jsStr(x.id)+'\',\''+jsStr(x.front_ip)+'\')">Удалить</button>'
+        +(isIp?('<button class="sec tiny" onclick="hopAddrCheck(\''+jsStr(x.front_ip)+'\',\''+jsStr(x.id)+'\')">🛡 Облик адреса</button>'):'')
+        +tbtn
+        +'</div>';
+      const det=actBtns
+        +'<div class=mut style="font-size:12px;margin-bottom:4px">порты: '+esc((x.ports||[]).join(', '))
+        +(x.udp_ports&&x.udp_ports.length?(' · UDP: '+esc(x.udp_ports.join(', '))):'')
+        +' · 🧵 '+tw+'</div>'
+        +ab+pfline+lc+bt+tgline+tgskip+fm+awline+be+mv;
+      const actionsHtml=actions?('<span style="margin-left:auto;display:flex;gap:6px;flex-wrap:wrap">'+actions+'</span>'):'';
+      return '<div class="hop-front-card'+(isCur?' hop-front-current':'')+'">'
+        +'<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">'
+        +'<b>'+esc(x.name||'Сервер')+'</b><code style="font-size:13px">'+esc(x.front_ip)+'</code>'
+        +chip+actionsHtml+'</div>'
+        +hopGroup(x.id,'⚙ Подробнее','',det,'','')
         +(x.state==='pending'?hopPendingBox(x):'')+'</div>';
     }).join('')+'</div>';
   }
-  // туннель называется своим контейнером: третий вид пересаживает его целиком
-  // в секцию «Туннель», прежний вид оставляет на том же месте под списком.
-  // Слово вставляется В СТРОКУ, а не дописывается в `$()` после: в момент
-  // сборки строки узла в дереве ещё нет, и такая дописка молча теряла весь
-  // блок (живой замер 08.11, cc114 N4)
-  if(tunLine) h+='<div id=hopTunBox>'+tunLine+'</div>';
   lb.innerHTML=h;
 }
 // ---------- Хостеры: карточки, окно добавления, смена IP ----------
@@ -6626,15 +6833,16 @@ function hsTileFromData(d){
 }
 async function hopPreview(){
   const ip=$('hopIp').value.trim(), ports=$('hopPorts').value, udp=($('hopUdpPorts').value||''), b=$('hopPrevBox');
-  if(!ip){ setMsg('hopAddMsg','введи IPv4 фронта','err'); return; }
+  if(!ip){ setMsg('hopAddMsg','Введи IP-адрес сервера.','err'); return; }
   let d;
   try{ d=await api('/api/hop/preview?ip='+encodeURIComponent(ip)+'&ports='+encodeURIComponent(ports)+'&udp_ports='+encodeURIComponent(udp)+'&force=1'); }
-  catch(e){ b.innerHTML=''; setMsg('hopAddMsg',(e&&e.message)||'ошибка','err'); return; }
+  catch(e){ b.innerHTML=''; setMsg('hopAddMsg','Не удалось проверить адрес: '+((e&&e.message)||'ошибка'),'err'); return; }
   let h='<div style="border:1px solid var(--br);border-radius:10px;padding:10px;font-size:13px;line-height:1.6;margin-top:4px">';
   h+= d.can_apply
-    ? '<span class=badge style="display:inline-block;padding:2px 8px;border-radius:999px;font-size:12px;background:rgba(46,160,67,.15)">✅ можно применять — бэк '+esc(d.back_ip)+' ← фронт '+esc(d.front_ip)+', порты '+esc((d.ports||[]).join(', '))+((d.udp_ports||[]).length?(', UDP '+esc((d.udp_ports||[]).join(', '))):'')+'</span>'
+    ? '<span class="hop-chip ok">✅ Адрес подходит</span><div class=mut style="margin-top:6px">Порты: '+esc((d.ports||[]).join(', '))+((d.udp_ports||[]).length?(', UDP '+esc((d.udp_ports||[]).join(', '))):'')+'</div>'
     : '<span style="color:var(--err)">❌ '+esc((d.blockers||[]).join('; '))+'</span>';
-  h+='<div class=mut style="margin-top:6px">'+esc(d.note||'')+'</div></div>';
+  if(d.note) h+='<div class=mut style="margin-top:6px">'+esc(d.note)+'</div>';
+  h+='</div>';
   b.innerHTML=h;
   setMsg('hopAddMsg','','');
 }
@@ -6642,33 +6850,33 @@ async function hopAdd(){
   const name=$('hopName').value.trim(), ip=$('hopIp').value.trim();
   const ports=($('hopPorts').value||'').split(/[,\s]+/).filter(Boolean);
   const udp=($('hopUdpPorts').value||'').split(/[,\s]+/).filter(Boolean);
-  if(!ip){ setMsg('hopAddMsg','введи IPv4 фронта','err'); return; }
+  if(!ip){ setMsg('hopAddMsg','Введи IP-адрес сервера.','err'); return; }
   const pu=$('hopSshUser'), pp=$('hopSshPass'), sp=$('hopSshPort');
   const user=(pu&&pu.value.trim())||'root';
   const sport=parseInt((sp&&sp.value)||'22',10)||22;
   const pass=pp&&pp.value?pp.value:'';
-  setMsg('hopAddMsg','создаю…','');
+  setMsg('hopAddMsg','Добавляю сервер…','');
   let d;
   const tmSel=(document.getElementById('hopTunMode')||{}).value||'awg';
   try{ d=await api('/api/hop/add',{method:'POST',body:JSON.stringify({name,front_ip:ip,ports,udp_ports:udp,tun_mode:tmSel,force:true})}); }
-  catch(e){ setMsg('hopAddMsg',(e&&e.message)||'ошибка','err'); return; }
+  catch(e){ setMsg('hopAddMsg','Не удалось добавить сервер: '+((e&&e.message)||'ошибка'),'err'); return; }
   $('hopIp').value=''; $('hopName').value=''; $('hopPrevBox').innerHTML='';
   await loadHop();
   if(pass){
     if(pp) pp.value='';
-    setMsg('hopAddMsg','фронт создан ✓, устанавливаю релей по SSH…','');
+    setMsg('hopAddMsg','Сервер добавлен ✓ — начинаю установку…','');
     let j;
     try{ j=await api('/api/hop/ssh',{method:'POST',body:JSON.stringify({id:d.id,user,password:pass,ssh_port:sport})}); }
-    catch(e){ setMsg('hopAddMsg','фронт создан, но SSH-установка не запустилась: '+((e&&e.message)||'ошибка'),'err',true); return; }
+    catch(e){ setMsg('hopAddMsg','Сервер добавлен, но установка не началась: '+((e&&e.message)||'ошибка'),'err',true); return; }
     pollHopBoot(j.id, d.id, 'hopAddMsg', 'hopAddBoot');
     return;
   }
-  setMsg('hopAddMsg','фронт создан ✓, нога: '+hopTunSay(tmSel)+' — разверни его в списке ниже: SSH-форма или «Выдать команду установки».','ok',true);
+  setMsg('hopAddMsg','Сервер добавлен ✓ — установи его в карточке ниже.','ok',true);
 }
 async function hopRelink(id){
   let d;
   try{ d=await api('/api/hop/relink',{method:'POST',body:JSON.stringify({id})}); }
-  catch(e){ setMsg('hopMsg',(e&&e.message)||'ошибка','err',true); return; }
+  catch(e){ setMsg('hopMsg','Не удалось выдать команду: '+((e&&e.message)||'ошибка'),'err',true); return; }
   const box=$('hopAct_'+id); if(!box) return;
   box.innerHTML='<div class=mut style="font-size:12.5px;line-height:1.5">Выполни одной строкой на фронте от root (ссылка живёт ~30 мин и одноразовая):</div>'
     +'<div style="display:flex;gap:6px;margin-top:6px;flex-wrap:wrap"><input readonly id=hopCurl_'+id+' value="'+esc(d.curl)+'" style="flex:1;min-width:280px;font-family:monospace;font-size:12px">'
@@ -6678,30 +6886,71 @@ async function hopSsh(id){
   const u=$('hopU_'+id), pp=$('hopP_'+id), sp=$('hopSP_'+id);
   const user=(u&&u.value.trim())||'root';
   const sport=parseInt((sp&&sp.value)||'22',10)||22;
-  if(!pp||!pp.value){ setMsg('hopMsg','введи SSH-пароль фронта (однократно)','err',true); return; }
+  const boot=$('hopBoot_'+id);
+  if(!pp||!pp.value){
+    if(boot) boot.innerHTML='<div class="err" style="font-size:12.5px">Введи пароль root — без него установка не начнётся.</div>';
+    else setMsg('hopMsg','Введи пароль root — он нужен один раз.','err',true);
+    return;
+  }
   let d;
   try{ d=await api('/api/hop/ssh',{method:'POST',body:JSON.stringify({id,user,password:pp.value,ssh_port:sport})}); }
-  catch(e){ setMsg('hopMsg',(e&&e.message)||'ошибка','err',true); return; }
+  catch(e){
+    const msg=(e&&e.message)||'ошибка';
+    if(boot) boot.innerHTML='<div class="err" style="font-size:12.5px">Не удалось начать установку: '+esc(msg)+'</div>';
+    else setMsg('hopMsg',msg,'err',true);
+    return;
+  }
   pp.value='';
+  if(boot) boot.innerHTML='<div class="mut" style="font-size:12.5px">Запускаю установку…</div>';
   pollHopBoot(d.id,id);
 }
 function pollHopBoot(jid,hid,msgId,bootId){
   msgId=msgId||'hopMsg';
   const elId=bootId||('hopBoot_'+hid);
   if(hopBootTimer) clearTimeout(hopBootTimer);
+  const ic={done:'✅',failed:'❌',running:'⏳',pending:'▫️'};
   async function tick(){
     let d;
+    const putErr=function(t){
+      setMsg(msgId,t,'err',true);
+      const e2=$(elId);
+      if(e2) e2.innerHTML='<div class="err" style="font-size:12.5px">'+esc(t)+'</div>';
+    };
     try{ d=await api('/api/hop/bootstatus?id='+encodeURIComponent(jid)); }
-    catch(e){ setMsg(msgId,'потерян статус установки','err',true); hopBootTimer=null; return; }
-    const el=$(elId);
-    if(el){
-      const ic={done:'✅',failed:'❌',running:'⏳'};
-      el.innerHTML=(d.steps||[]).map(s=>'<div>'+(ic[s.state]||'▫️')+' '+esc(s.name)+' <span class=mut style="font-size:11.5px">'+esc(s.detail||'')+'</span></div>').join('');
+    catch(e){ hopBootTimer=null; putErr('Не удалось получить состояние установки: '+((e&&e.message)||'ошибка')); return; }
+    if(d&&d.error&&!d.done&&!((d.steps||[]).length)){
+      hopBootTimer=null;
+      putErr('Установка не найдена или уже закрыта.');
+      return;
     }
-    if(d.done){
+    const el=$(elId);
+    const done=!!(d&&d.done), ok=!!(d&&d.ok);
+    const pct=Math.max(0,Math.min(100,parseInt(d&&d.progress,10)||0));
+    const actTxt=(d&&d.activity)||(done?(ok?'Готово':'Не удалось установить'):'Идёт установка…');
+    if(el){
+      const rows=(d&&d.steps)||[];
+      el.innerHTML='<div class="hop-prog">'
+        +'<div style="display:flex;gap:8px;flex-wrap:wrap;justify-content:space-between;align-items:center;font-size:12.5px">'
+        +'<b>'+esc(actTxt)+'</b>'
+        +'<span class=mut style="font-size:12px">'+(done?'':(d&&d.elapsed!=null?('прошло '+hopAgo(d.elapsed)+' · обычно 2–10 мин'):'обычно 2–10 минут'))+'</span></div>'
+        +'<div class=hop-prog-bar style="margin-top:6px"><i style="width:'+pct+'%"></i></div>'
+        +'<div class=mut style="font-size:11.5px;margin-top:3px">'+pct+'%</div>'
+        +'<div class=hop-prog-steps">'+rows.map(function(s){
+            const st=(s&&s.state)||'pending';
+            return '<div'+(st==='failed'?' style="color:var(--err)"':'')+'>'+(ic[st]||'▫️')+' '+esc((s&&s.name)||'')
+              +(s&&s.detail?' <span class=mut style="font-size:11.5px">'+esc(s.detail)+'</span>':'')+'</div>';
+          }).join('')+'</div>'
+        +(done&&!ok?('<div class="err" style="font-size:12.5px;margin-top:6px">❌ '+esc((d&&d.error)||'неизвестная ошибка')+'</div>'):'')
+        +'</div>';
+    }
+    if(done){
       hopBootTimer=null;
       await loadHop();
-      setMsg(msgId, d.ok?'фронт установлен и активен ✓ — можно включать публичный адрес':('сбой: '+(d.error||'неизвестно')), d.ok?'ok':'err', true);
+      if(ok){
+        setMsg(msgId,'Сервер готов ✓ — нажми «Включить прыжок» вверху.','ok',true);
+        const main=$('hopPubBox');
+        if(main&&main.scrollIntoView){ try{ main.scrollIntoView({behavior:'smooth',block:'start'}); }catch(e){} }
+      } else setMsg(msgId,'Не удалось установить: '+((d&&d.error)||'неизвестная ошибка'),'err',true);
     } else hopBootTimer=setTimeout(tick,2000);
   }
   tick();
@@ -6747,43 +6996,47 @@ async function hopTunMode(id,mode){
   await hopTunCard(d);
 }
 async function hopCheck(id){
-  setMsg('hopMsg','проба с бэка на фронт (TCP и UDP)…','');
+  setMsg('hopMsg','Проверяю сервер…','');
   let d;
   try{ d=await api('/api/hop/status',{method:'POST',body:JSON.stringify({id})}); }
-  catch(e){ setMsg('hopMsg',(e&&e.message)||'ошибка','err',true); return; }
+  catch(e){ setMsg('hopMsg','Не удалось проверить сервер: '+((e&&e.message)||'ошибка'),'err',true); return; }
   await loadHop();
   const h=(d.hops||[])[0]||{};
   const chk=h.check||[];
   const t=chk.filter(r=>'tcp' in r), u=chk.filter(r=>'udp_state' in r);
   const up=t.filter(r=>r.tcp).map(r=>r.port), dn=t.filter(r=>!r.tcp).map(r=>r.port);
   const uwords=u.map(r=>r.port+'='+({'up':'жив','closed':'путь жив, слушателя нет','refused':'отказ фронта — релей не доказан','silent':'молчит','direct':'не меряется: релей в прямом режиме','unmeasured':'не меряется: счётчик туннеля не читается','no-tunnel':'туннеля нет'}[r.udp_state]||'неизвестно'));
-  setMsg('hopMsg','TCP на фронте: '+(up.length?('открыт '+up.join(', ')):'ни один порт не отвечает')
+  const anyUdp=u.some(function(r){ return ['up','closed','direct'].indexOf(r.udp_state)>=0; });
+  const okAll=up.length>0||anyUdp;
+  const head=up.length?(dn.length?'Сервер отвечает не на все порты.':'Сервер отвечает ✓'):'Сервер не отвечает на порты.';
+  setMsg('hopMsg',head+' TCP: '+(up.length?('открыт '+up.join(', ')):'—')
     +(dn.length?(' · закрыт '+dn.join(', ')):'')
-    +(u.length()?('; UDP: '+uwords.join(', ')):'')
-    +'.'+(d.note?(' '+d.note):''), (up.length||u.filter(r=>r.udp).length)?'ok':'err', true);
+    +(u.length?('; UDP: '+uwords.join(', ')):'')
+    +'.'+(d.note?(' '+d.note):''), okAll?'ok':'err', true);
 }
 // #705: починка туннеля по слову оператора — пересборка по реестру фронтов и
 // перезапуск, только когда проверка ядра не назвала туннель поднятым.
 async function hopTunFix(){
-  setMsg('hopMsg','пересобираю туннель бэка по реестру фронтов…','');
+  setMsg('hopMsg','Восстанавливаю связь между серверами…','');
   let d;
   try{ d=await api('/api/hop/tunnel/rebuild',{method:'POST',body:JSON.stringify({})}); }
-  catch(e){ setMsg('hopMsg',(e&&e.message)||'ошибка','err',true); return; }
+  catch(e){ setMsg('hopMsg','Не удалось восстановить связь: '+((e&&e.message)||'ошибка'),'err',true); return; }
   await loadHop();
-  setMsg('hopMsg',d.note||'туннель пересобран', d.ok===true?'ok':(d.ok===false?'err':''), true);
+  if(d.ok===false) setMsg('hopMsg','Не удалось восстановить связь'+(d.note?(': '+d.note):'.'),'err',true);
+  else setMsg('hopMsg',d.ok===true?'Связь восстановлена ✓':(d.note||'Готово'),'ok',true);
 }
 async function hopDel(id,ip){
-  if(!confirm('Удалить фронт '+ip+'?\n\nЕсли сохранился SSH-ключ панели — с фронта будут сняты служба veil-relay, nft-правила и файлы. Если установка была через curl — удаление только из списка, почисти на фронте вручную (команда будет в сообщении).')) return;
+  if(!confirm('Удалить сервер '+ip+'?\n\nЕсли панель сможет, она снимет установку с сервера.')) return;
   let d;
   try{ d=await api('/api/hop/remove',{method:'POST',body:JSON.stringify({id,confirm:true})}); }
-  catch(e){ setMsg('hopMsg',(e&&e.message)||'ошибка','err',true); return; }
+  catch(e){ setMsg('hopMsg','Не удалось удалить сервер: '+((e&&e.message)||'ошибка'),'err',true); return; }
   await loadHop();
-  setMsg('hopMsg','фронт удалён. '+(d.note||''),'ok',true);
+  setMsg('hopMsg','Сервер удалён ✓'+(d.note?(' '+d.note):''),'ok',true);
 }
 async function hopSetPublic(v){
   const el=$('hopPubHost');
   const host=(v!==undefined)?String(v).trim():(el?el.value.trim():'');
-  if(host && !confirm('Все ссылки подписчикам будут указывать на '+host+'. Убедись, что релей на этот адрес установлен и порты открыты. Продолжить?')) return;
+  if(host && !confirm('Включить прыжок через '+host+'?\n\nВсе подключения пойдут через этот адрес. Продолжить?')) return;
   let d;
   try{ d=await api('/api/hop/public',{method:'POST',body:JSON.stringify({host})}); }
   catch(e){
@@ -6791,26 +7044,39 @@ async function hopSetPublic(v){
     // #694: слово не отдаётся фронту, у которого проба читает молчание на всех
     // входах, — подписчикам просто некуда стучаться. Согласие на риск спрашивается
     // отдельно и только на этот отказ; остальные отказы остаются отказом.
-    if(/молчат/.test(msg)&&confirm('ОПАСНО: '+msg+'\n\nВсё равно сказать слово? Подписчики могут перестать ходить совсем.')){
+    if(/молчат/.test(msg)&&confirm('Сервер не отвечает. Всё равно включить прыжок? Подключения могут перестать работать.')){
       try{ d=await api('/api/hop/public',{method:'POST',body:JSON.stringify({host,force:true})}); }
-      catch(e2){ setMsg('hopPubMsg',(e2&&e2.message)||'ошибка','err',true); return; }
-    } else { setMsg('hopPubMsg',msg,'err',true); return; }
+      catch(e2){ setMsg('hopPubMsg','Не удалось включить прыжок: '+((e2&&e2.message)||'ошибка'),'err',true); return; }
+    } else { setMsg('hopPubMsg',(host?'Не удалось включить прыжок: ':'Не удалось выключить прыжок: ')+msg,'err',true); return; }
   }
   await loadHop();
-  setMsg('hopPubMsg',(d.warn?('⚠ '+d.warn+'. '):'')+(host?('адрес = '+host):'сброшен на домен/IP бэка')+'. '+(d.note||''), (d.blind_count?'err':'ok'), true);
+  if(!host){
+    setMsg('hopPubMsg','Прыжок выключен ✓ Подключения идут напрямую через основной сервер.',(d.warn||d.blind_count)?'warn':'ok',true);
+    return;
+  }
+  if(d.warn) setMsg('hopPubMsg','Прыжок включён, но есть замечание — подробности в «Для опытных».'+(d.blind_count?' Часть подключений может не работать.':''),'warn',true);
+  else if(d.blind_count) setMsg('hopPubMsg','Прыжок включён, но часть подключений может не работать.','err',true);
+  else setMsg('hopPubMsg','Прыжок включён ✓','ok',true);
 }
 // #97: «можно ли брать этот адрес» — панель стучится на :443 сама и читает два
 // зеркала списков блокировок. Мера для АДРЕСА, а не для фронта: ответ на чужой
 // звонок показывает, сидит ли на адресе прежний жилец и не закрыт ли порт фильтром.
-async function hopAddrCheck(ip){
+async function hopAddrCheck(ip,hid){
   ip=String(ip||'').trim(); if(!ip) return;
+  const reopen=function(){
+    if(!hid) return;
+    const g=document.getElementById('hopgrp_'+hid);
+    if(g) g.open=true;
+  };
   HOP_PF[ip]={busy:true};
   renderHop();
+  reopen();
   try{
     const d=await api('/api/hop/preflight',{method:'POST',body:JSON.stringify({ip:ip})});
     HOP_PF[ip]={busy:false, data:d};
   }catch(e){ HOP_PF[ip]={busy:false, err:(e&&e.message)||'проверка не вышла'}; }
   renderHop();
+  reopen();
 }
 // #731: кнопка у строки фронта — сказать словом адрес, который панель уже знает.
 // Переезд адреса фронта сторож (#709) может встретить откатом на бэк; тогда слово
@@ -6818,14 +7084,16 @@ async function hopAddrCheck(ip){
 // «Применить» с адресом в поле: слово, DNS-шаг, держатель, отчёт.
 async function hopFrontUse(ip){
   ip=String(ip||'').trim(); if(!ip) return;
-  if(!confirm('Все ссылки подписчикам будут указывать на '+ip+' (фронт).\n\nПанель передвинет A-записи имён включённых входов на этот адрес и перепроверит зону. Продолжить?')) return;
+  if(!confirm('Включить прыжок через сервер '+ip+'?\n\nВсе подключения пойдут через него. Продолжить?')) return;
   const el=$('hopPubHost'); if(el) el.value=ip;
-  setMsg('hopPubMsg','веду имена подписчиков на '+ip+'…','');
+  setMsg('hopPubMsg','Включаю прыжок…','');
   let d;
   try{ d=await api('/api/hop/public',{method:'POST',body:JSON.stringify({host:ip})}); }
-  catch(e){ setMsg('hopPubMsg',(e&&e.message)||'ошибка','err',true); return; }
+  catch(e){ setMsg('hopPubMsg','Не удалось включить прыжок: '+((e&&e.message)||'ошибка'),'err',true); return; }
   await loadHop();
-  setMsg('hopPubMsg',(d.warn?('⚠ '+d.warn+'. '):'')+'адрес = '+ip+'. '+(d.note||''),(d.dns_ok?'ok':'err'),true);
+  if(!d.dns_ok||d.blind_count) setMsg('hopPubMsg','Прыжок включён, но адреса обновились не все — подробности в «Для опытных».','err',true);
+  else if(d.warn) setMsg('hopPubMsg','Прыжок включён, но есть замечание — подробности в «Для опытных».','warn',true);
+  else setMsg('hopPubMsg','Прыжок включён ✓','ok',true);
 }
 // #123: рука — применить новый адрес фронта. Это НЕ «сказать слово»: панель тем же
 // шагом, что и автоматика свидетелей, передвигает запись, слово, держателя, имена
@@ -9948,6 +10216,18 @@ async function loadTgDcs(){
   try{
     const d=await api('/api/tg/dcs');
     const rows=d.dcs||[];
+    if(d.error && !rows.length){
+      const meEl=$('dcMe');
+      if(meEl) meEl.innerHTML='<span class=mut>Служба telemt недоступна — сведения о входе в сеть Telegram не читаются.</span>';
+      const mrEl=$('dcMr'), mrOn=$('dcMrOn'), mrSt=$('dcMrState'), mrHold=$('dcMrHold');
+      if(mrEl) mrEl.innerHTML='';
+      if(mrOn) mrOn.checked=false;
+      if(mrHold){ mrHold.checked=false; mrHold.disabled=true; }
+      if(mrSt) mrSt.textContent='';
+      box.innerHTML='<p class=mut>Нет данных от telemt: '+esc(d.error)+'</p>';
+      $('dcNote').textContent=''; $('dcTotal').textContent='—';
+      return;
+    }
     const ME=d.me||{}, MM=ME.map||{};
     const meEl=$('dcMe');
     if(meEl){
@@ -9982,7 +10262,6 @@ async function loadTgDcs(){
       else if(MR.up) mrEl.innerHTML='⇄ <b>Медиа-путь</b> — звено собрано неполностью, ждём следующего шага.';
       else mrEl.innerHTML='⇄ <b>Медиа-путь включён, но не идёт</b> — '+esc(MR.error||'адресов без потер не видно')+'. Трафик уходит напрямую.';
     }
-    if(d.error && !rows.length){ box.innerHTML='<p class=mut>Нет данных от telemt: '+esc(d.error)+'</p>'; $('dcNote').textContent=''; $('dcTotal').textContent='—'; return; }
     if(!rows.length){ box.innerHTML='<p class=mut>'+(ME.warm?'ME ещё прогревается (юнит поднят '+(ME.age??'—')+' с назад) — карта придёт сама.':'ME-pool пуст — движок ещё не соединился с дата-центрами Telegram.')+'</p>'; return; }
     const thr=(typeof d.threshold==='number')?d.threshold:80;
     const el=$('dcThr'); if(el && document.activeElement!==el) el.value=thr;
@@ -13031,7 +13310,7 @@ document.addEventListener('touchstart',e=>{
   PTR=null;
   if(PTR_BUSY||!ptrDash()||window.scrollY>0)return;
   const t=e.target;
-  if(t&&t.closest&&t.closest('#qrModal,#onlineModal,.dialog.open,#toasts'))return;
+  if(t&&t.closest&&t.closest('#qrModal,#onlineModal,.dialog.open,#toasts,.tabs,#uiBar'))return;
   PTR={y0:e.touches[0].clientY,dy:0};
 },{passive:true});
 document.addEventListener('touchmove',e=>{
@@ -13591,7 +13870,7 @@ setInterval(function(){
 async function setUiStyle(v){
   // имя плитки выбирается по слову интерфейса: с третьим видом прежняя пара
   // «new или всё остальное» стала бы враки — нажималась бы не та плитка
-  const btn=$(v==='new'?'uiStyleNew':(v==='newstyle'?'uiStyleNewStyle':'uiStyleClassic'));
+  const btn=$(v==='demo'?'uiStyleDemo':(v==='new'?'uiStyleNew':(v==='newstyle'?'uiStyleNewStyle':'uiStyleClassic')));
   if(btn)btn.disabled=true;
   try{
     await api('/api/network/settings',{method:'POST',body:JSON.stringify({ui_style:v})});
@@ -15094,7 +15373,8 @@ function nsHop(){
 }
 (function initUiNew(){
   const isNew=document.body.classList.contains('ui-new');
-  const sel=$(isNew?'uiStyleNew':'uiStyleClassic');
+  const isDemo=document.body.classList.contains('ui-demo');
+  const sel=$(isDemo?'uiStyleDemo':(isNew?'uiStyleNew':'uiStyleClassic'));
   if(sel)sel.classList.add('sel');
   if(!isNew)return;
   const panel=$('panel'); if(!panel)return;
@@ -16052,7 +16332,7 @@ body.uiStatOn{padding-bottom:34px}
   -webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px)}
 #uiBar.open #uiBarList{display:block}
 #uiBarRow{display:flex;align-items:center;gap:8px;align-self:center;width:100%;max-width:1200px;
-  padding:6px 12px calc(6px + env(safe-area-inset-bottom));
+  padding:6px 12px;
   background:color-mix(in srgb,var(--card) 92%,transparent);border-top:1px solid var(--br);
   box-shadow:0 -6px 18px rgba(0,0,0,.3);-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px)}
 #uiBarLed{flex:none;width:9px;height:9px;border-radius:50%;background:var(--mut)}
@@ -16073,7 +16353,7 @@ body.uiStatOn{padding-bottom:34px}
 .ubar-i.err .ubar-x{color:var(--err)}
 .ubar-i.ok .ubar-x{color:var(--ok)}
 @media(max-width:900px){
-  body.ui-new #uiBar{bottom:calc(56px + env(safe-area-inset-bottom))}
+  body.ui-new #uiBar{bottom:calc(56px + env(safe-area-inset-bottom,0px))}
   body.ui-new.uiStatOn{padding-bottom:84px}
 }
 @media(prefers-reduced-motion:reduce){#uiBar.run #uiBarLed{animation:none}}
