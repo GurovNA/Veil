@@ -10,6 +10,7 @@
     <a href="https://github.com/GurovNA/Veil/releases/latest"><img src="https://img.shields.io/github/v/release/GurovNA/Veil?label=release&color=blue" alt="Release"></a>
     <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-green.svg" alt="License"></a>
     <a href="https://ubuntu.com/download/server"><img src="https://img.shields.io/badge/Ubuntu-22.04%20%7C%2024.04%20%7C%2026.04-orange.svg" alt="Ubuntu"></a>
+    <a href="https://github.com/GurovNA/Veil/actions/workflows/ci.yml"><img src="https://github.com/GurovNA/Veil/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
   </p>
 </div>
 
@@ -17,6 +18,7 @@
 
 ## Contents
 
+- [Screenshots](#screenshots)
 - [Quick install](#quick-install)
 - [Features](#features)
   - [Protocols](#protocols-17-out-of-the-box)
@@ -27,6 +29,28 @@
   - [Diagnostics & administration](#diagnostics--administration)
 - [Documentation](#documentation)
 - [License](#license)
+
+---
+
+## Screenshots
+
+<p align="center">
+  <img src="docs/screenshots/dashboard.png" alt="Veil dashboard: live KPIs, protocol status, server load and traffic chart" width="100%">
+</p>
+
+| VPN &amp; protocols | Telegram MTProto proxy |
+| --- | --- |
+| ![VPN tab: protocols and clients](docs/screenshots/vpn.png) | ![Telegram proxy tab](docs/screenshots/proxy.png) |
+
+| Subscriptions &amp; users | Appearance &amp; Demo design |
+| --- | --- |
+| ![Subscriptions and personal subscriptions](docs/screenshots/subscription.png) | ![Appearance, themes and Demo design](docs/screenshots/appearance.png) |
+
+| Mobile layout | Login |
+| --- | --- |
+| <img src="docs/screenshots/mobile.png" width="250" alt="Veil mobile layout"> | <img src="docs/screenshots/login.png" width="560" alt="Veil login screen"> |
+
+> The screenshots show the built-in **Demo design** filled with fictional demo data — no real addresses, tokens or subscribers. The interface is available in RU / EN / FA / ZH; the screenshots use the Russian locale.
 
 ---
 
@@ -67,7 +91,7 @@ bash <(curl -fsSL https://raw.githubusercontent.com/GurovNA/Veil/main/install.sh
 - Standalone full sing-box config per subscriber at `/sb/<token>` (TUN + mixed port, DNS and split-tunnel rules included)
 
 ### Interface & dashboard
-- **New sidebar interface** (default) with a switch back to the classic layout in "Appearance"; the choice is stored server-side
+- **Three interface styles**: the new sidebar layout with the dashboard (default), the classic top-tab layout, and the flat **Demo design** (theme gallery, light/dark schemes, `ui_style=demo`) — switchable in "Appearance", the choice is stored server-side
 - **Fully multilingual: RU / EN / FA (RTL) / ZH** — UI, subscription pages, and the Telegram bot; a beginner-friendly "explain it simply" guide under almost every section
 - **Live dashboard widgets**: Xray status with uptime, "clients online" and "traffic today" KPIs (delta vs. yesterday), active protocol list, CPU/RAM/disk rings, a 30-day traffic chart, an events feed and quick actions
 - Mobile layout: bottom tab bar, compact cards, responsive grids; fast repeat loads — page served gzipped with ETag revalidation

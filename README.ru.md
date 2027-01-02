@@ -10,6 +10,7 @@
     <a href="https://github.com/GurovNA/Veil/releases/latest"><img src="https://img.shields.io/github/v/release/GurovNA/Veil?label=release&color=blue" alt="Release"></a>
     <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-green.svg" alt="License"></a>
     <a href="https://ubuntu.com/download/server"><img src="https://img.shields.io/badge/Ubuntu-22.04%20%7C%2024.04%20%7C%2026.04-orange.svg" alt="Ubuntu"></a>
+    <a href="https://github.com/GurovNA/Veil/actions/workflows/ci.yml"><img src="https://github.com/GurovNA/Veil/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
   </p>
 </div>
 
@@ -17,6 +18,7 @@
 
 ## Оглавление
 
+- [Скриншоты](#скриншоты)
 - [Быстрая установка](#быстрая-установка)
 - [Возможности](#возможности)
   - [Протоколы](#протоколы-17-из-коробки)
@@ -27,6 +29,28 @@
   - [Диагностика и администрирование](#диагностика-и-администрирование)
 - [Документация](#документация)
 - [Лицензия](#лицензия)
+
+---
+
+## Скриншоты
+
+<p align="center">
+  <img src="docs/screenshots/dashboard.png" alt="Дашборд Veil: живые KPI, статус протоколов, нагрузка сервера и график трафика" width="100%">
+</p>
+
+| VPN и протоколы | Telegram MTProto-прокси |
+| --- | --- |
+| ![Вкладка VPN: протоколы и клиенты](docs/screenshots/vpn.png) | ![Вкладка Proxy](docs/screenshots/proxy.png) |
+
+| Подписки и пользователи | Оформление и «Демо дизайн» |
+| --- | --- |
+| ![Подписки и персональные подписки](docs/screenshots/subscription.png) | ![Оформление, темы и «Демо дизайн»](docs/screenshots/appearance.png) |
+
+| Мобильная раскладка | Вход в панель |
+| --- | --- |
+| <img src="docs/screenshots/mobile.png" width="250" alt="Мобильная раскладка Veil"> | <img src="docs/screenshots/login.png" width="560" alt="Экран входа в Veil"> |
+
+> На скриншотах — встроенный **«Демо дизайн»** с вымышленными демо-данными: реальные адреса, токены и подписчики не показаны. Интерфейс панели доступен на RU / EN / FA / ZH.
 
 ---
 
@@ -67,7 +91,7 @@ bash <(curl -fsSL https://raw.githubusercontent.com/GurovNA/Veil/main/install.sh
 - Отдельный полный sing-box-конфиг подписчика на `/sb/<token>` (TUN + mixed-порт, DNS и правила split-tunnel)
 
 ### Интерфейс и дашборд
-- **Новый интерфейс** с боковым меню (включён по умолчанию) и переключателем на классический в «Оформлении»; выбор хранится на сервере
+- **Три стиля интерфейса**: новый с боковым меню и дашбордом (по умолчанию), классический с верхними вкладками и плоский **«Демо дизайн»** (галерея тем, светлая/тёмная схемы, `ui_style=demo`) — переключаются в «Оформлении», выбор хранится на сервере
 - **Полная мультиязычность: RU / EN / FA (RTL) / ZH** — интерфейс, страницы подписок и Telegram-бот; почти под каждым разделом — пояснение «объяснить простым языком»
 - **Дашборд с живыми виджетами**: статус Xray с аптаймом, KPI «клиенты онлайн» и «трафик сегодня» с дельтой ко вчера, список активных протоколов, кольца CPU/RAM/диск, 30-дневный график трафика, лента событий и быстрые действия
 - Мобильная раскладка: нижняя лента вкладок, компактные карточки, адаптивные сетки; повторные загрузки почти мгновенные — страница отдаётся gzip'ом с ETag
